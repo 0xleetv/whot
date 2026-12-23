@@ -1427,7 +1427,7 @@ function createInitialState(playersConfig) {
     turn: 0,
     requestedSuit: null,
     drawnPlayableCardId: null,
-    message: `${players[0].name === 'You' ? 'Your' : players[0].name + chr(39) + 's'} turn`,
+    message: `${players[0].name === 'You' ? 'Your turn' : players[0].name + "'s turn"}`,
     winner: null,
     lastFact: null,
     wins: carriedWins || players.map(() => 0),
