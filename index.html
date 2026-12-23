@@ -658,6 +658,15 @@
 
   .hand-scroll::-webkit-scrollbar { display: none; }
 
+  .hand-scroll.roll-mode {
+    overflow: hidden;
+    touch-action: pan-y;
+    transition: transform 0.3s ease;
+  }
+  .hand-scroll.roll-snap { transition: none !important; }
+  .roll-hint { display: none; text-align: center; font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: #64748b; margin-top: 2px; }
+  .hand-scroll.roll-mode + .roll-hint { display: block; }
+
   .hand-card {
     margin-left: -18px;
     transform-origin: center bottom;
@@ -961,6 +970,7 @@
         </div>
       </div>
       <div id="handContainer" class="hand-scroll"></div>
+      <div class="roll-hint">swipe to roll your cards</div>
     </div>
   </section>
 </div>
@@ -1772,6 +1782,7 @@ function render(wiggleDiscard = false, bounceDraw = false) {
 
   const handEl = document.getElementById('handContainer');
   handEl.innerHTML = '';
+  let forcedEl = null;
   me.hand.forEach((c, idx) => {
     const canPlay = myTurnNow && isPlayable(c, top, state.requestedSuit) &&
       (state.drawnPlayableCardId === null || c.id === state.drawnPlayableCardId);
@@ -1781,8 +1792,10 @@ function render(wiggleDiscard = false, bounceDraw = false) {
     cardEl.style.animationDelay = `${Math.min(idx * 30, 180)}ms`;
     cardEl.style.zIndex = idx;
     cardEl.onclick = () => onCardClick(c.id);
+    if (c.id === state.drawnPlayableCardId) forcedEl = cardEl;
     handEl.appendChild(cardEl);
   });
+  reconcileRollHand(handEl, forcedEl);
 
   if (state.winner !== null) showResultModal();
 }
@@ -1974,6 +1987,80 @@ function renderLobby() {
 }
 
 updateWinsUI();
+
+/* ==================== HAND ROLL ==================== */
+let rollIndex = 0;
+let rollAnimating = false;
+function rollStep(handEl) {
+  const kids = handEl.children;
+  if (kids.length < 2) return 56;
+  return kids[1].offsetLeft - kids[0].offsetLeft;
+}
+function applyRollTransform(handEl, animate) {
+  if (!handEl.classList.contains('roll-mode')) { handEl.style.transform = ''; return; }
+  const shift = rollStep(handEl) * rollIndex;
+  if (!animate) handEl.classList.add('roll-snap');
+  handEl.style.transform = `translateX(${-shift}px)`;
+  if (!animate) { void handEl.offsetWidth; handEl.classList.remove('roll-snap'); }
+}
+function reconcileRollHand(handEl, forcedEl) {
+  const len = handEl.children.length;
+  if (len > 6) {
+    handEl.classList.add('roll-mode');
+    if (forcedEl && forcedEl.parentNode === handEl) {
+      handEl.insertBefore(forcedEl, handEl.firstChild);
+      rollIndex = 0;
+    }
+    if (rollIndex >= len) rollIndex = 0;
+    applyRollTransform(handEl, false);
+  } else {
+    handEl.classList.remove('roll-mode');
+    handEl.style.transform = '';
+    rollIndex = 0;
+  }
+}
+function rollNext() {
+  const handEl = document.getElementById('handContainer');
+  if (!handEl.classList.contains('roll-mode') || rollAnimating || handEl.children.length < 2) return;
+  rollAnimating = true;
+  rollIndex++;
+  applyRollTransform(handEl, true);
+  setTimeout(() => {
+    handEl.appendChild(handEl.children[0]);
+    rollIndex = Math.max(0, rollIndex - 1);
+    applyRollTransform(handEl, false);
+    rollAnimating = false;
+  }, 300);
+}
+function rollPrev() {
+  const handEl = document.getElementById('handContainer');
+  if (!handEl.classList.contains('roll-mode') || rollAnimating || handEl.children.length < 2) return;
+  rollAnimating = true;
+  const last = handEl.children[handEl.children.length - 1];
+  handEl.insertBefore(last, handEl.firstChild);
+  rollIndex++;
+  applyRollTransform(handEl, false);
+  setTimeout(() => {
+    rollIndex = Math.max(0, rollIndex - 1);
+    applyRollTransform(handEl, true);
+    rollAnimating = false;
+  }, 30);
+}
+let rollStartX = null;
+let rollStartT = 0;
+(function bindRollSwipes() {
+  const handEl = document.getElementById('handContainer');
+  if (!handEl) return;
+  handEl.addEventListener('pointerdown', e => { rollStartX = e.clientX; rollStartT = Date.now(); });
+  handEl.addEventListener('pointerup', e => {
+    if (rollStartX === null) return;
+    const dx = e.clientX - rollStartX;
+    const dt = Date.now() - rollStartT;
+    rollStartX = null;
+    if (Math.abs(dx) < 45 || dt > 900) return;
+    if (dx < 0) rollNext(); else rollPrev();
+  });
+})();
 
 /* ==================== TURN TIMER ==================== */
 const TURN_SECONDS = 20;
