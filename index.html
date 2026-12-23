@@ -510,20 +510,18 @@
 
   .card.back::after {
     content: "WHOT";
+    font-family: Georgia, "Times New Roman", serif;
+    font-style: italic;
     font-weight: 900;
-    font-size: 15px;
-    letter-spacing: 0.14em;
-    opacity: 0.9;
-    transform: rotate(-18deg);
-    padding: 4px 8px;
-    border: 1.5px solid rgba(147, 197, 253, 0.55);
-    border-radius: 6px;
+    font-size: 16px;
+    letter-spacing: 0.12em;
+    opacity: 0.95;
   }
 
   .card.whot {
-    background: linear-gradient(160deg, #7f1d1d 0%, #9b1b1b 60%, #7f1d1d 100%);
-    color: #ffffff;
-    border: 2px solid rgba(255, 255, 255, 0.4);
+    background: #fdfcfa;
+    color: #7f1d1d;
+    border: 2px solid rgba(127, 29, 29, 0.4);
   }
 
   .card-corner {
@@ -857,7 +855,7 @@
     border-radius: 8px;
     pointer-events: none;
   }
-  .card.whot::before { border-color: rgba(255, 255, 255, 0.22); }
+  .card.whot::before { border-color: rgba(127, 29, 29, 0.3); }
   .card.back::before { display: none; }
 
   .multi-badge {
@@ -880,6 +878,10 @@
     box-shadow: 0 0 0 2px #f59e0b, 0 8px 20px rgba(0, 0, 0, 0.4);
   }
   #multiBtn.multi-active { border-color: #f59e0b; color: #f59e0b; }
+  .opp-top { width: 34px; height: 46px; margin: 4px auto 0; background: #fdfcfa; border: 1.5px solid rgba(127, 29, 29, 0.45); border-radius: 5px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #7f1d1d; font-weight: 900; font-size: 12px; line-height: 1; box-shadow: 0 2px 6px rgba(0,0,0,0.35); }
+  .opp-top .shape.sm { width: 12px; height: 12px; }
+  .opp-top-whot { font-family: Georgia, "Times New Roman", serif; font-style: italic; font-size: 10px; letter-spacing: 0.06em; }
+  .opp-top-num { font-size: 12px; }
   .mini-more { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px; margin-left: 2px; border-radius: 9px; background: rgba(56,189,248,0.15); color: #7dd3fc; font-size: 10px; font-weight: 700; }
 
   .menu-card {
@@ -1436,6 +1438,7 @@ function ensureDrawPile() {
     state.discard = [top];
   }
 }
+let flySeq = 0;
 function drawCards(playerIdx, count) {
   const drawn = [];
   for (let i = 0; i < count; i++) {
@@ -1446,7 +1449,7 @@ function drawCards(playerIdx, count) {
     drawn.push(c);
   }
   if (drawn.length > 0) {
-    state.lastDraw = { seat: playerIdx, t: Date.now(), n: drawn.length };
+    if (drawn.length) { state.lastDraws = state.lastDraws || []; state.lastDraws.push({ seat: playerIdx, n: drawn.length, k: ++flySeq }); }
   }
   return drawn;
 }
@@ -2010,7 +2013,7 @@ function maybeScheduleBot() {
     const cur = state.players[state.turn];
     if (!cur.isBot) return;
     const thinkingName = state.players[state.turn].name;
-    document.getElementById('statusPill').textContent = thinkingName + ' is thinking...';
+    document.getElementById('statusPill').textContent = thinkingName.replace(' (Bot)', '') + "'s turn";
     botTimer = setTimeout(() => runBotTurn(state.turn), 1200 + Math.floor(Math.random() * 1700));
   }
 }
@@ -2087,11 +2090,14 @@ function render(wiggleDiscard = false, bounceDraw = false) {
     const shown = p.hand.slice(0, 8);
     const extra = p.hand.length - shown.length;
     const backs = shown.map(() => '<span class="mini-back"></span>').join('') + (extra > 0 ? '<span class="mini-more">+' + extra + '</span>' : '');
+    const topCard = p.isBot && p.hand.length ? p.hand[p.hand.length - 1] : null;
+    const oppTop = topCard ? '<div class="opp-top">' + (topCard.suit === 'whot' ? '<span class="opp-top-whot">WHOT</span>' : '<span class="shape ' + topCard.suit + ' sm"></span><span class="opp-top-num">' + topCard.num + '</span>') + '</div>' : '';
     const el = document.createElement('div');
     el.className = `seat glass ${active}${p.out ? ' seat-out' : ''}`;
     el.innerHTML = `
       <div class="seat-name">${p.name}</div>
       <div class="seat-stars">${'★'.repeat((state.wins && state.wins[i]) || 0)}</div>
+      ${oppTop}
       <div class="mini-backs">${backs}</div>
       <div class="seat-meta"><span class="card-count-badge">${p.out ? 'left' : p.hand.length + ' cards'}</span></div>`;
     opps.appendChild(el);
@@ -2396,9 +2402,8 @@ function applyFanHand(handEl) {
   const n = kids.length;
   if (n === 0) return;
   const center = (n - 1) / 2;
-  const rolling = handEl.classList.contains('roll-mode');
-  const step = rolling ? 3 : Math.min(7, 42 / n);
-  const liftK = rolling ? 0.7 : 2.2;
+  const step = Math.min(10, 5 + n * 0.35);
+  const liftK = Math.min(3.2, 1.6 + n * 0.14);
   kids.forEach((el, i) => {
     const d = i - center;
     const rot = d * step;
@@ -2476,14 +2481,16 @@ let rollStartT = 0;
 })();
 
 /* ==================== DRAW FLIGHT + ROUND ACCENT ==================== */
-let lastFlyT = 0;
+let lastFlyK = 0;
 function maybeFlyDraw() {
-  if (!state || !state.lastDraw || state.lastDraw.t === lastFlyT) return;
-  lastFlyT = state.lastDraw.t;
-  const info = state.lastDraw;
+  if (!state) return;
+  const queue = (state.lastDraws || []).filter(function (d) { return d.k > lastFlyK; });
+  if (!queue.length) return;
+  lastFlyK = queue[queue.length - 1].k;
   const fromEl = document.getElementById('drawPile');
   if (!fromEl) return;
   const from = fromEl.getBoundingClientRect();
+  queue.forEach(function (info, qi) {
   let toEl = null;
   if (info.seat === mySeat) {
     toEl = document.getElementById('handContainer');
@@ -2510,8 +2517,9 @@ function maybeFlyDraw() {
         f.style.opacity = '0.12';
       });
       setTimeout(function () { f.remove(); }, 640);
-    }, k * 140);
+    }, k * 140 + qi * 520);
   }
+  });
 }
 const ROUND_ACCENTS = ['#38bdf8', '#34d399', '#fbbf24', '#f472b6', '#a78bfa'];
 function applyRoundAccent() {
