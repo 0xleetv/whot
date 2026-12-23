@@ -1060,7 +1060,29 @@ const HISTORY_FACTS = [
   "Kenyan activist Wangari Maathai won the 2004 Nobel Peace Prize after her Green Belt Movement planted tens of millions of trees.",
   "In 1963, the Organization of African Unity was founded in Addis Ababa to promote unity and cooperation across the continent.",
   "Yoruba mathematics used a base-20 counting system, making large numbers surprisingly neat to break down by twenties.",
-  "Adire tie-dye cloth from Abeokuta turns simple cotton into bold blue patterns using cassava paste and natural indigo."
+  "Adire tie-dye cloth from Abeokuta turns simple cotton into bold blue patterns using cassava paste and natural indigo.",
+  "Nigeria speaks over 500 living languages, one of the highest counts of any country on Earth.",
+  "The Dufuna canoe, dug from Nigerian soil in Yobe State, is about 8,000 years old and among the oldest boats ever found in Africa.",
+  "The step pyramid of Djoser at Saqqara in Egypt is the oldest large stone building still standing anywhere on Earth.",
+  "Lake Victoria is Africa's largest lake and the biggest tropical lake in the world.",
+  "Africa is the only continent that the equator, the Tropic of Cancer and the Tropic of Capricorn all cross.",
+  "Zuma Rock near Abuja rises about 725 meters and its face has stared out from the 100 naira note.",
+  "Sukur in Adamawa became Nigeria's first UNESCO World Heritage Site in 1999.",
+  "The Osun-Osogbo Sacred Grove is a living UNESCO site where worshippers still gather every August.",
+  "Calabar Carnival, held every December, is widely billed as Africa's biggest street party.",
+  "Yankari Game Reserve in Bauchi State is Nigeria's largest wildlife park, famous for its elephants and warm springs.",
+  "Kano's groundnut pyramids once stacked peanuts so high they became landmarks on the horizon.",
+  "Lagos's Third Mainland Bridge was the longest bridge in Africa when it opened in 1990.",
+  "The word safari comes from the Swahili word for journey, which itself traces back to Arabic.",
+  "The banjo traces back to West African lutes like the akonting, carried across the Atlantic by enslaved musicians.",
+  "The word zombie traces to Kongo words about spirit and ancestor, carried into folklore around the world.",
+  "Watermelon's wild ancestors grew in southern Africa long before anyone cultivated it anywhere else.",
+  "Africa has 54 countries, more than any other continent.",
+  "Igun Street in Benin City still casts bronze the old way; the same guild has worked the metal for centuries.",
+  "Aso Rock, the giant rock overlooking Abuja, gave the city's seat of power its name.",
+  "The Kano Durbar parade brings horsemen in full regalia through the city in waves of color.",
+  "During the 2012 conflict in Mali, librarians and families smuggled hundreds of thousands of Timbuktu manuscripts to safety.",
+  "Amapiano, born in South Africa, became a worldwide club sound within a single decade."
 ];
 
 /* =========================================================================
@@ -1414,23 +1436,27 @@ function applyPlayCard(seat, cardId, chosenSuit, saidLast) {
   if (card.num === 1) {
     advance = 0;
     sfx('special');
+    const f = randomFact(); state.lastFact = f; showFactBanner(f);
     msg += ` Hold on! ${player.name} plays again.`;
   } else if (card.num === 2) {
     const victim = nextSeat(seat, 1);
     drawCards(victim, 2);
     advance = 2;
     sfx('special');
+    const f = randomFact(); state.lastFact = f; showFactBanner(f);
     msg += ` ${state.players[victim].name} picks 2!`;
   } else if (card.num === 5) {
     const victim = nextSeat(seat, 1);
     drawCards(victim, 3);
     advance = 2;
     sfx('special');
+    const f = randomFact(); state.lastFact = f; showFactBanner(f);
     msg += ` ${state.players[victim].name} picks 3!`;
   } else if (card.num === 8) {
     const victim = nextSeat(seat, 1);
     advance = 2;
     sfx('special');
+    const f = randomFact(); state.lastFact = f; showFactBanner(f);
     msg += ` ${state.players[victim].name} is skipped!`;
   } else if (card.num === 14) {
     state.players.forEach((p, i) => { if (i !== seat) drawCards(i, 1); });
