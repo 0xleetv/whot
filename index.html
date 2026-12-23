@@ -852,6 +852,27 @@
   .card.whot::before { border-color: rgba(255, 255, 255, 0.22); }
   .card.back::before { display: none; }
 
+  .multi-badge {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    min-width: 16px;
+    height: 16px;
+    border-radius: 8px;
+    background: #f59e0b;
+    color: #0f172a;
+    font-size: 10px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 5;
+  }
+  .card.multi-picked {
+    box-shadow: 0 0 0 2px #f59e0b, 0 8px 20px rgba(0, 0, 0, 0.4);
+  }
+  #multiBtn.multi-active { border-color: #f59e0b; color: #f59e0b; }
+
   .menu-card {
     position: relative;
     overflow: hidden;
@@ -1021,6 +1042,7 @@
       <div class="action-bar">
         <div id="mySeatLabel" style="font-size:13px;font-weight:800;">You</div>
         <div class="row">
+          <button id="multiBtn" class="btn btn-sm" onclick="onMultiClick()">Multiple</button>
           <button id="lastCardBtn" class="btn btn-sm last-card-btn" onclick="pressLastCard()">Last card</button>
           <button id="drawBtn" class="btn btn-sm" onclick="onDrawClick()">Draw</button>
         </div>
@@ -1259,6 +1281,8 @@ let mode = 'solo';
 let passHumanCount = 2;
 let mySeat = 0;
 let pendingWhotCardId = null;
+let multiMode = false;
+let multiPick = [];
 let lastCardPressedForTurn = false;
 function getAlias() {
   const el = document.getElementById('aliasInput');
@@ -1400,6 +1424,8 @@ function setPassCount(n, btn) {
 }
 
 function createInitialState(playersConfig) {
+  multiMode = false;
+  multiPick = [];
   const deck = buildDeck();
   const players = playersConfig.map((p, i) => ({
     seat: i,
@@ -1640,7 +1666,15 @@ function applyPlayCard(seat, cardId, chosenSuit, saidLast) {
     return;
   }
 
-  let msg = `${player.name} played ${card.suit === 'whot' ? 'Whot 20' : card.suit + ' ' + card.num}.`;
+  finishPlay(seat, card, chosenSuit, null);
+}
+
+function finishPlay(seat, card, chosenSuit, leadMsg) {
+  const player = state.players[seat];
+  let msg = leadMsg;
+  if (msg === null) {
+    msg = `${player.name} played ${card.suit === 'whot' ? 'Whot 20' : card.suit + ' ' + card.num}.`;
+  }
   let advance = 1;
 
   if (card.num === 1) {
@@ -1685,6 +1719,49 @@ function applyPlayCard(seat, cardId, chosenSuit, saidLast) {
   state.message = msg;
   state.seq++;
   afterStateChange(true);
+}  state.turn = nextSeat(seat, advance);
+  state.message = msg;
+  state.seq++;
+  afterStateChange(true);
+}
+
+function applyPlayMultiCard(seat, cardIds, chosenSuit, saidLast) {
+  if (!state || state.winner !== null || state.turn !== seat) return;
+  const player = state.players[seat];
+  if (!Array.isArray(cardIds) || cardIds.length === 0) return;
+  if (cardIds.length === 1) return applyPlayCard(seat, cardIds[0], chosenSuit, saidLast);
+  const cards = [];
+  for (let k = 0; k < cardIds.length; k++) {
+    const c = player.hand.find(x => x.id === cardIds[k]);
+    if (!c) return;
+    cards.push(c);
+  }
+  const num = cards[0].num;
+  if (cards.some(c => c.suit === 'whot' || c.num !== num)) return;
+  if (!isPlayable(cards[0], topDiscard(), state.requestedSuit)) return;
+  if (state.drawnPlayableCardId !== null) return;
+  for (let k = 0; k < cards.length; k++) {
+    const idx = player.hand.findIndex(x => x.id === cards[k].id);
+    player.hand.splice(idx, 1);
+    state.discard.push(cards[k]);
+  }
+  state.drawnPlayableCardId = null;
+  state.requestedSuit = null;
+  if (player.hand.length === 0) {
+    state.winner = seat;
+    state.wins[seat] = (state.wins[seat] || 0) + 1;
+    state.message = `${player.name} wins the round!`;
+    state.lastFact = randomFact();
+    state.seq++;
+    if ((mode === 'solo' && seat === 0) || (mode === 'online' && seat === mySeat) || (mode === 'pass' && !player.isBot)) {
+      addWin();
+    }
+    afterStateChange();
+    return;
+  }
+  const topCard = cards[cards.length - 1];
+  const leadMsg = `${player.name} drops ${cards.length} x ${num}, ${topCard.suit} ${topCard.num} on top.`;
+  finishPlay(seat, topCard, chosenSuit, leadMsg);
 }
 
 function applyDrawCard(seat) {
@@ -1766,7 +1843,27 @@ function onCardClick(cardId) {
   if (!isMyTurn()) return;
   const seat = activeHumanSeat();
   const card = state.players[seat].hand.find(c => c.id === cardId);
-  if (!card || !isPlayable(card, topDiscard(), state.requestedSuit)) return;
+  if (!card) return;
+  if (multiMode) {
+    if (state.drawnPlayableCardId !== null) return;
+    const pos = multiPick.indexOf(cardId);
+    if (pos !== -1) {
+      multiPick.splice(pos, 1);
+      render();
+      return;
+    }
+    if (card.suit === 'whot' || multiPick.length >= 4) return;
+    if (multiPick.length === 0) {
+      if (!isPlayable(card, topDiscard(), state.requestedSuit)) return;
+    } else {
+      const first = state.players[seat].hand.find(c => c.id === multiPick[0]);
+      if (!first || card.num !== first.num) return;
+    }
+    multiPick.push(cardId);
+    render();
+    return;
+  }
+  if (!isPlayable(card, topDiscard(), state.requestedSuit)) return;
   if (state.drawnPlayableCardId !== null && card.id !== state.drawnPlayableCardId) return;
 
   if (card.suit === 'whot') {
@@ -1775,6 +1872,39 @@ function onCardClick(cardId) {
     return;
   }
   dispatchPlay(seat, card.id, null, lastCardPressedForTurn);
+}
+
+function onMultiClick() {
+  if (!isMyTurn()) return;
+  if (state.drawnPlayableCardId !== null) return;
+  if (!multiMode) {
+    multiMode = true;
+    multiPick = [];
+    render();
+    return;
+  }
+  if (multiPick.length === 0) {
+    multiMode = false;
+    render();
+    return;
+  }
+  confirmMulti();
+}
+
+function confirmMulti() {
+  if (multiPick.length === 0) return;
+  const seat = activeHumanSeat();
+  dispatchMulti(seat, multiPick.slice(), null, lastCardPressedForTurn);
+}
+
+function dispatchMulti(seat, cardIds, chosenSuit, saidLast) {
+  multiMode = false;
+  multiPick = [];
+  if (mode === 'online' && !isHost) {
+    sendToHost({ type: 'action', action: 'playMulti', seat, cardIds, chosenSuit, saidLast });
+  } else {
+    applyPlayMultiCard(seat, cardIds, chosenSuit, saidLast);
+  }
 }
 
 function chooseWhotShape(suit) {
@@ -1900,7 +2030,26 @@ function render(wiggleDiscard = false, bounceDraw = false) {
     opps.appendChild(el);
   });
 
-  document.getElementById('statusPill').textContent = state.message;
+  const pillEl = document.getElementById('statusPill');
+  pillEl.textContent = multiMode
+    ? (multiPick.length ? 'Same number only. Tap Drop when ready.' : 'Pick cards of the same number. The first pick must match the pile.')
+    : state.message;
+  const multiBtn = document.getElementById('multiBtn');
+  if (multiBtn) {
+    const canMulti = isMyTurn() && state.drawnPlayableCardId === null;
+    if (!canMulti) {
+      multiBtn.style.display = 'none';
+    } else {
+      multiBtn.style.display = '';
+      if (!multiMode) {
+        multiBtn.textContent = 'Multiple';
+        multiBtn.classList.remove('multi-active');
+      } else {
+        multiBtn.textContent = multiPick.length ? 'Drop ' + multiPick.length : 'Cancel';
+        multiBtn.classList.add('multi-active');
+      }
+    }
+  }
   reconcileTurnTimer();
   document.getElementById('drawCount').textContent = state.draw.length;
 
@@ -1950,6 +2099,13 @@ function render(wiggleDiscard = false, bounceDraw = false) {
     const cardEl = wrap.firstElementChild;
     cardEl.style.animationDelay = `${Math.min(idx * 30, 180)}ms`;
     cardEl.style.zIndex = idx;
+    if (multiMode && multiPick.indexOf(c.id) !== -1) {
+      cardEl.classList.add('multi-picked');
+      const badge = document.createElement('span');
+      badge.className = 'multi-badge';
+      badge.textContent = String(multiPick.indexOf(c.id) + 1);
+      cardEl.appendChild(badge);
+    }
     cardEl.onclick = () => onCardClick(c.id);
     if (c.id === state.drawnPlayableCardId) forcedEl = cardEl;
     handEl.appendChild(cardEl);
@@ -2075,6 +2231,7 @@ function handleHostMessage(conn, data) {
     handlePlayerLeave(data.seat);
   } else if (data.type === 'action') {
     if (data.action === 'play') applyPlayCard(data.seat, data.cardId, data.chosenSuit, data.saidLast);
+    if (data.action === 'playMulti') applyPlayMultiCard(data.seat, data.cardIds, data.chosenSuit, data.saidLast);
     if (data.action === 'draw') applyDrawCard(data.seat);
   } else if (data.type === 'rematchRequest') {
     hostStartOnlineGame();
