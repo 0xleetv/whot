@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Whot! — Classic Nigerian Card Game</title>
+<title>Whot! Classic Nigerian Card Game</title>
 <style>
   :root {
     --bg: #070a14;
@@ -856,6 +856,7 @@
     color: #bfdbfe;
   }
 
+  .seat-out { opacity: 0.35; }
   .seat-stars {
     color: #fbbf24;
     font-size: 12px;
@@ -881,7 +882,7 @@
       <div class="mode-stack">
         <button class="btn btn-primary" onclick="startSolo()">Solo vs 3 Bots</button>
         <button class="btn" onclick="startSolo1()">1 vs 1 (You vs Bot)</button>
-        <button class="btn" onclick="toggleSubPanel('passPanel')">Pass &amp; Play (2–4 Players)</button>
+        <button class="btn" onclick="toggleSubPanel('passPanel')">Pass &amp; Play (2 to 4 Players)</button>
         <button class="btn" onclick="toggleSubPanel('onlinePanel')">Online Room (PeerJS)</button>
       </div>
 
@@ -994,7 +995,7 @@
     <div class="brand-badge">Pass &amp; Play</div>
     <h2 id="passTitle" style="margin:6px 0 8px;font-size:26px;">Player 2's Turn</h2>
     <p style="color:var(--muted);font-size:14px;margin:0 0 20px;">Pass the device to this player, then tap below to view your hand.</p>
-    <button class="btn btn-primary" style="width:100%;" onclick="revealPassHand()">Ready — Show my cards</button>
+    <button class="btn btn-primary" style="width:100%;" onclick="revealPassHand()">Ready: Show my cards</button>
   </div>
 </div>
 
@@ -1041,59 +1042,60 @@
     <p style="color:var(--muted);font-size:13px;margin:0 0 16px;">The round stays right here. Continue playing or head back to the menu.</p>
     <div class="mode-stack" style="margin-bottom:0;">
       <button class="btn btn-primary" onclick="resumeGame()">Continue round</button>
+      <button id="leaveRoomBtn" class="btn btn-ghost" onclick="leaveOnlineRoom()" style="display:none;">Leave room</button>
       <button class="btn btn-ghost" onclick="leaveToMenu()">Back to menu</button>
     </div>
   </div>
 </div>
 <script>
 /* =========================================================================
-   WHOT & HISTORY — Edit these facts anytime! (44 short two-line fun facts)
+   WHOT & HISTORY: Edit these facts anytime! (44 short two-line fun facts)
    ========================================================================= */
 const HISTORY_FACTS = [
   "Mansa Musa of the Mali Empire became famous in 1324 for his lavish pilgrimage to Mecca, handing out so much gold he lowered its value in Cairo for years.",
   "Timbuktu was a booming medieval center of learning, home to hundreds of thousands of manuscripts covering astronomy, law, poetry, and medicine.",
   "The Songhai Empire under Askia Muhammad stretched across West Africa and organized one of the largest administrative systems of the 1500s.",
   "Great Zimbabwe’s massive stone walls were built without mortar between the 11th and 15th centuries, showing remarkable Shona engineering.",
-  "The Kingdom of Benin surrounded its capital with giant earthen walls and moats—once among the longest man-made earthworks on Earth.",
-  "The Benin Bronzes were actually cast mostly in brass using the lost-wax method, capturing royal courts and everyday life in stunning detail.",
-  "Kanem-Bornu lasted for over a thousand years around Lake Chad, making it one of the longest-running empires in world history.",
-  "Queen Amina of Zazzau was a 16th-century Hausa leader remembered for expanding trade routes and building fortified walls around towns.",
-  "The ancient Nok culture of central Nigeria created expressive terracotta sculptures more than 2,500 years ago—some of the oldest in West Africa.",
-  "Igbo-Ukwu’s 9th-century bronze finds revealed a sophisticated metalworking tradition and long-distance trade centuries before Europe arrived.",
+  "The Kingdom of Benin surrounded its capital with giant earthen walls and moats: once among the longest man made earthworks on Earth.",
+  "The Benin Bronzes were actually cast mostly in brass using the lost wax method, capturing royal courts and everyday life in stunning detail.",
+  "Kanem-Bornu lasted for over a thousand years around Lake Chad, making it one of the longest running empires in world history.",
+  "Queen Amina of Zazzau was a 16th century Hausa leader remembered for expanding trade routes and building fortified walls around towns.",
+  "The ancient Nok culture of central Nigeria created expressive terracotta sculptures more than 2,500 years ago: some of the oldest in West Africa.",
+  "Igbo-Ukwu’s 9th century bronze finds revealed a sophisticated metalworking tradition and long distance trade centuries before Europe arrived.",
   "The city of Kano has been a major trans-Saharan trade hub for centuries, famous for its dyed indigo cloth and leatherwork.",
   "The Oyo Empire used a powerful cavalry and a system of checks and balances between the Alaafin and the Oyo Mesi council.",
-  "Ifẹ’s brass and terracotta heads, dated around the 12th–15th centuries, stunned art historians with their lifelike realism.",
+  "Ifẹ’s brass and terracotta heads, dated around the 12th to 15th centuries, stunned art historians with their lifelike realism.",
   "Ghana became the first sub-Saharan African nation to win independence in 1957, led by Kwame Nkrumah.",
-  "Nigeria gained independence on October 1, 1960, adopting its green-white-green flag designed by Michael Taiwo Akinkunmi.",
+  "Nigeria gained independence on October 1, 1960, adopting its green white green flag designed by Michael Taiwo Akinkunmi.",
   "The name 'Nigeria' was coined in 1897 by journalist Flora Shaw, inspired by the mighty Niger River.",
   "Whot was invented in Britain in the 1930s by William Henry Storey, then became a beloved household classic across Nigeria.",
   "In Nigeria, Whot is often played so competitively that calling 'Last Card!' has its own dramatic timing and house rules.",
-  "Herbert Macaulay is widely called the father of Nigerian nationalism for championing self-rule in the early 20th century.",
+  "Herbert Macaulay is widely called the father of Nigerian nationalism for championing self rule in the early 20th century.",
   "Funmilayo Ransome-Kuti led the Abeokuta Women’s Revolt in the 1940s, winning fairer taxes and political rights for women.",
   "Wole Soyinka became the first African to win the Nobel Prize in Literature in 1986, celebrated for his plays and poetry.",
   "Chinua Achebe’s 1958 novel 'Things Fall Apart' has been translated into dozens of languages and read worldwide.",
   "Fela Kuti pioneered Afrobeat in Lagos, blending jazz, funk, highlife, and Yoruba rhythms into an unforgettable sound.",
-  "Nollywood grew from a low-budget 1992 video film boom into one of the world’s largest movie industries by output.",
+  "Nollywood grew from a low budget 1992 video film boom into one of the world’s largest movie industries by output.",
   "Nigerian tech inventor Philip Emeagwali won the 1989 Gordon Bell Prize for using massively parallel computers to model oil reservoirs.",
-  "Lagos’s Danfo yellow buses and bustling markets have inspired countless songs, films, and street-fashion trends across Africa.",
+  "Lagos’s Danfo yellow buses and bustling markets have inspired countless songs, films, and street fashion trends across Africa.",
   "Jollof rice’s friendly West African rivalry between Nigeria and Ghana is a cultural staple at parties and online debates.",
-  "Suya, the smoky spiced meat skewer sold by street vendors, is a favorite late-night snack across Nigerian cities.",
+  "Suya, the smoky spiced meat skewer sold by street vendors, is a favorite late night snack across Nigerian cities.",
   "The talking drum (gangan) can mimic the pitch and rhythm of spoken Yoruba, sending messages across a crowded square.",
   "Nsibidi is an ancient system of graphic symbols developed in southeastern Nigeria and Cameroon for art, stories, and secret societies.",
   "The Aksumite Empire in ancient Ethiopia minted its own gold coins and traded directly with Rome and India.",
-  "Ancient Egypt built the Great Pyramid of Giza over 4,500 years ago—and it stayed the tallest man-made structure for nearly 4,000 years.",
+  "Ancient Egypt built the Great Pyramid of Giza over 4,500 years ago: and it stayed the tallest man made structure for nearly 4,000 years.",
   "The Library of Alexandria in Egypt was one of the ancient world’s greatest collections of scrolls and scientific thought.",
-  "Queen Nzinga of Ndongo and Matamba skillfully resisted Portuguese expansion in 17th-century Angola through diplomacy and strategy.",
+  "Queen Nzinga of Ndongo and Matamba skillfully resisted Portuguese expansion in 17th century Angola through diplomacy and strategy.",
   "Mansa Musa’s predecessor, Abu Bakr II, reportedly sailed west across the Atlantic with a large fleet in the early 1300s.",
-  "Ethiopia’s rock-hewn churches of Lalibela were carved straight down out of solid volcanic rock in the 12th and 13th centuries.",
-  "Swahili city-states like Kilwa and Zanzibar thrived for centuries by connecting East Africa with Arabia, India, and China.",
-  "The Sahara wasn’t always dry—thousands of years ago it was a green savanna filled with rivers, lakes, and rock paintings.",
+  "Ethiopia’s rock hewn churches of Lalibela were carved straight down out of solid volcanic rock in the 12th and 13th centuries.",
+  "Swahili city states like Kilwa and Zanzibar thrived for centuries by connecting East Africa with Arabia, India, and China.",
+  "The Sahara wasn’t always dry: thousands of years ago it was a green savanna filled with rivers, lakes, and rock paintings.",
   "The game of Mancala (called Ayo in Nigeria) is one of the oldest board games still played today, sharpening quick mental math.",
   "Kente cloth from Ghana and Aso-Oke from Nigeria weave family history, status, and proverbs right into their geometric patterns.",
   "Kenyan activist Wangari Maathai won the 2004 Nobel Peace Prize after her Green Belt Movement planted tens of millions of trees.",
   "In 1963, the Organization of African Unity was founded in Addis Ababa to promote unity and cooperation across the continent.",
-  "Yoruba mathematics used a base-20 counting system, making large numbers surprisingly neat to break down by twenties.",
-  "Adire tie-dye cloth from Abeokuta turns simple cotton into bold blue patterns using cassava paste and natural indigo.",
+  "Yoruba mathematics used a base 20 counting system, making large numbers surprisingly neat to break down by twenties.",
+  "Adire tie dye cloth from Abeokuta turns simple cotton into bold blue patterns using cassava paste and natural indigo.",
   "Nigeria speaks over 500 living languages, one of the highest counts of any country on Earth.",
   "The Dufuna canoe, dug from Nigerian soil in Yobe State, is about 8,000 years old and among the oldest boats ever found in Africa.",
   "The step pyramid of Djoser at Saqqara in Egypt is the oldest large stone building still standing anywhere on Earth.",
@@ -1118,9 +1120,9 @@ const HISTORY_FACTS = [
   "Amapiano, born in South Africa, became a worldwide club sound within a single decade.",
   "The Sahara was a green land of rivers and lakes just a few thousand years ago.",
   "Timbuktu was once so rich that legends claimed its streets were paved with gold.",
-  "The world's oldest still-running university, al-Qarawiyyin in Fez, Morocco, was founded by a woman, Fatima al-Fihri, in 859.",
+  "The world's oldest still running university, al-Qarawiyyin in Fez, Morocco, was founded by a woman, Fatima al-Fihri, in 859.",
   "Ancient Egyptians played senet more than 5,000 years ago, one of the oldest board games on Earth.",
-  "Mancala, the family of counting-and-sowing board games, has been played across Africa for centuries.",
+  "Mancala, the family of counting and sowing board games, has been played across Africa for centuries.",
   "Akan goldsmiths cast tiny brass weights to weigh gold dust, each one a miniature sculpture.",
   "The legend of coffee's discovery, a shepherd named Kaldi and his dancing goats, comes from Ethiopia's Kaffa highlands.",
   "Nile crocodiles have patrolled African rivers almost unchanged for millions of years.",
@@ -1128,7 +1130,7 @@ const HISTORY_FACTS = [
   "The okapi, a giraffe relative with striped legs, was unknown to science until 1901.",
   "The goliath frog of Cameroon grows to the size of a house cat, the biggest frog in the world.",
   "The Great Green Wall aims to plant a belt of trees about 8,000 km long across the Sahel.",
-  "The Dangote refinery in Lagos is the largest single-train refinery in the world.",
+  "The Dangote refinery in Lagos is the largest single train refinery in the world.",
   "Zanzibar once ruled the world clove trade as the Sultan's spice island.",
   "Lake Malawi holds over 1,000 species of fish, more than any other lake on Earth.",
   "Mount Nyiragongo in the Congo holds one of the world's largest and most active lava lakes.",
@@ -1143,10 +1145,10 @@ const HISTORY_FACTS = [
   "For centuries European mapmakers argued over where the Niger River actually ended.",
   "More than half of Nigeria's people are under 30, one of the youngest populations on Earth.",
   "In 2022, Burna Boy became the first African artist to headline New York's Madison Square Garden.",
-  "The kora, a 21-string harp-lute, is played by griots whose families have kept West African history for centuries.",
+  "The kora, a 21 string harp lute, is played by griots whose families have kept West African history for centuries.",
   "Igbo-Ora in Oyo State is known as the twin capital of the world for its extraordinary twin birth rate.",
   "Aso ebi culture turns every Nigerian party into a matching uniform show.",
-  "The Ishango bone, a 20,000-year-old tally stick found near Lake Edward, is among the world's oldest mathematical artifacts.",
+  "The Ishango bone, a 20,000 year old tally stick found near Lake Edward, is among the world's oldest mathematical artifacts.",
   "Yoruba counting runs in twenties, a system mathematicians around the world still study.",
   "Wole Soyinka of Nigeria became the first African to win the Nobel Prize in Literature, in 1986.",
   "The Yoruba talking drum can mimic the tones of human speech.",
@@ -1182,7 +1184,7 @@ function exportHTML() {
     setTimeout(() => URL.revokeObjectURL(url), 1500);
     setToast('Downloaded index.html');
   } catch (e) {
-    setToast('Export failed — use Copy Code');
+    setToast('Export failed: use Copy Code');
   }
 }
 
@@ -1300,7 +1302,18 @@ function drawCards(playerIdx, count) {
   return drawn;
 }
 function nextSeat(fromIdx, step = 1) {
-  return (fromIdx + step) % state.players.length;
+  if (!state || !state.players || state.players.length === 0) return fromIdx;
+  const n = state.players.length;
+  let sIdx = fromIdx;
+  let moved = 0;
+  let guard = 0;
+  while (moved < step && guard < n * 2) {
+    sIdx = (sIdx + 1) % n;
+    if (state.players[sIdx] && state.players[sIdx].out) continue;
+    moved++;
+    guard++;
+  }
+  return sIdx;
 }
 function showScreen(id) {
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
@@ -1408,6 +1421,36 @@ function startPassAndPlay() {
   document.getElementById('modeBadge').textContent = 'Pass & Play';
   showScreen('gameScreen');
   render();
+}
+
+function leaveOnlineRoom() {
+  document.getElementById('pauseOverlay').classList.remove('active');
+  stopTurnTimer();
+  clearTimeout(botTimer);
+  if (mode !== 'online') return;
+  if (isHost) {
+    clientConns.forEach(c => { try { c.conn.send({ type: 'hostClosed' }); } catch (e) {} });
+    leaveToMenu();
+  } else {
+    try { sendToHost({ type: 'leave', seat: mySeat }); } catch (e) {}
+    leaveToMenu();
+  }
+}
+
+function handlePlayerLeave(leaver) {
+  if (!state || !state.players[leaver] || state.players[leaver].out) return;
+  const p = state.players[leaver];
+  p.hand.forEach(c => state.draw.push(c));
+  state.draw = shuffle(state.draw);
+  p.hand = [];
+  p.out = true;
+  if (state.winner === null && state.turn === leaver) {
+    state.turn = nextSeat(leaver, 1);
+  }
+  state.message = `${p.name} left. Their cards went back to the market.`;
+  broadcastState();
+  render();
+  maybeScheduleBot();
 }
 
 function leaveToMenu() {
@@ -1560,7 +1603,7 @@ function applyPlayCard(seat, cardId, chosenSuit, saidLast) {
     msg += ` ${state.players[victim].name} is skipped!`;
   } else if (card.num === 14) {
     advance = 0;
-    state.players.forEach((p, i) => { if (i !== seat) drawCards(i, 1); });
+    state.players.forEach((p, i) => { if (i !== seat && !p.out) drawCards(i, 1); });
     const f = randomFact();
     state.lastFact = f;
     showFactBanner(f);
@@ -1598,7 +1641,7 @@ function applyDrawCard(seat) {
 
   const drawn = drawCards(seat, 1);
   if (drawn.length === 0) {
-    state.message = `Deck empty — ${player.name} passed.`;
+    state.message = `Deck empty: ${player.name} passed.`;
     state.turn = nextSeat(seat, 1);
     state.seq++;
     afterStateChange();
@@ -1777,12 +1820,12 @@ function render(wiggleDiscard = false, bounceDraw = false) {
     const active = state.turn === i && state.winner === null ? 'active-turn' : '';
     const backs = p.hand.map(() => '<span class="mini-back"></span>').join('');
     const el = document.createElement('div');
-    el.className = `seat glass ${active}`;
+    el.className = `seat glass ${active}${p.out ? ' seat-out' : ''}`;
     el.innerHTML = `
       <div class="seat-name">${p.name}</div>
       <div class="seat-stars">${'★'.repeat((state.wins && state.wins[i]) || 0)}</div>
       <div class="mini-backs">${backs}</div>
-      <div class="seat-meta"><span class="card-count-badge">${p.hand.length} cards</span></div>`;
+      <div class="seat-meta"><span class="card-count-badge">${p.out ? 'left' : p.hand.length + ' cards'}</span></div>`;
     opps.appendChild(el);
   });
 
@@ -1813,6 +1856,8 @@ function render(wiggleDiscard = false, bounceDraw = false) {
   const myStars = (state.wins && state.wins[viewSeat]) ? ' ' + '★'.repeat(state.wins[viewSeat]) : '';
   document.getElementById('mySeatLabel').textContent = `${me.name} (${me.hand.length})${myStars}`;
 
+  const leaveBtnEl = document.getElementById('leaveRoomBtn');
+  if (leaveBtnEl) leaveBtnEl.style.display = mode === 'online' ? '' : 'none';
   const myTurnNow = state.turn === viewSeat && !me.isBot && state.winner === null;
   const lastBtn = document.getElementById('lastCardBtn');
   lastBtn.classList.toggle('armed', lastCardPressedForTurn);
@@ -1851,7 +1896,7 @@ function showResultModal() {
   document.getElementById('resultTitle').textContent = matchOver ? `${winner.name} takes the match!` : `${winner.name} wins!`;
   document.getElementById('resultSub').textContent = (winner.seat === mySeat ? 'Clean finish! ' : 'Better luck next round. ') + starsLine;
   const rematchBtn = document.getElementById('rematchBtn');
-  if (rematchBtn) rematchBtn.textContent = matchOver ? 'Start new match' : 'Rematch';
+  if (rematchBtn) rematchBtn.textContent = matchOver ? 'Start new match' : 'Next round';
   document.getElementById('resultFactText').textContent = state.lastFact || randomFact();
   document.getElementById('resultOverlay').classList.add('active');
   sfx('win');
@@ -1955,6 +2000,8 @@ function handleHostMessage(conn, data) {
     conn.send({ type: 'welcome', seat, lobbyPlayers });
     broadcastLobby();
     renderLobby();
+  } else if (data.type === 'leave') {
+    handlePlayerLeave(data.seat);
   } else if (data.type === 'action') {
     if (data.action === 'play') applyPlayCard(data.seat, data.cardId, data.chosenSuit, data.saidLast);
     if (data.action === 'draw') applyDrawCard(data.seat);
@@ -2014,6 +2061,9 @@ function handleClientMessage(data) {
   } else if (data.type === 'lobby') {
     lobbyPlayers = data.lobbyPlayers;
     renderLobby();
+  } else if (data.type === 'hostClosed') {
+    setToast('The host closed the room.');
+    leaveToMenu();
   } else if (data.type === 'state') {
     state = data.state;
     document.getElementById('modeBadge').textContent = `Room ${roomCode}`;
@@ -2186,6 +2236,7 @@ updateWinsUI();
     <p style="color:var(--muted);font-size:13px;margin:0 0 8px;"><strong style="color:#e2e8f0;">Pass and play:</strong> everyone shares one phone. After each turn the game announces who is next; pass the phone to that player and tap Ready. Their cards stay hidden until they tap.</p>
     <p style="color:var(--muted);font-size:13px;margin:0 0 8px;"><strong style="color:#e2e8f0;">Online room:</strong> one player taps Create room and gets a 4-letter code. Everyone else opens this same link on their own phone, taps Online Room, types the code and taps Join. The host starts the game once everyone is in the lobby.</p>
     <p style="color:var(--muted);font-size:13px;margin:0 0 12px;"><strong style="color:#e2e8f0;">Turn timer:</strong> you get 20 seconds per turn. Run out and the game draws for you and moves on, so nobody stalls.</p>
+    <p style="color:var(--muted);font-size:13px;margin:0 0 12px;"><strong style="color:#e2e8f0;">Leaving:</strong> online rooms have a Leave room button in the pause menu. Your cards go back to the market and play carries on without you.</p>
     <button class="btn btn-primary" style="width:100%;" onclick="closeHelp()">Got it</button>
   </div>
 </div>
