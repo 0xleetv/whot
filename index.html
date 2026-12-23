@@ -856,6 +856,13 @@
     color: #bfdbfe;
   }
 
+  .seat-stars {
+    color: #fbbf24;
+    font-size: 12px;
+    letter-spacing: 2px;
+    min-height: 12px;
+  }
+
   .card-whot-title {
     text-shadow: 0 0 16px rgba(147, 197, 253, 0.8);
   }
@@ -873,6 +880,7 @@
 
       <div class="mode-stack">
         <button class="btn btn-primary" onclick="startSolo()">Solo vs 3 Bots</button>
+        <button class="btn" onclick="startSolo1()">1 vs 1 (You vs Bot)</button>
         <button class="btn" onclick="toggleSubPanel('passPanel')">Pass &amp; Play (2–4 Players)</button>
         <button class="btn" onclick="toggleSubPanel('onlinePanel')">Online Room (PeerJS)</button>
       </div>
@@ -899,6 +907,11 @@
         <label>Your name</label>
         <input id="onlineName" class="input" maxlength="14" placeholder="Player" value="Player">
         <p style="font-size:12px;color:#93c5fd;margin:8px 0 0;">Joining friends? They open this same link, tap Online Room, type the host's code and tap Join.</p>
+        <label>Room size</label>
+        <div class="count-pills">
+          <button class="count-pill active" onclick="setRoomSize(4, this)">Room of 4</button>
+          <button class="count-pill" onclick="setRoomSize(8, this)">Room of 8</button>
+        </div>
         <div style="height:10px;"></div>
         <div class="row">
           <button class="btn btn-primary" style="flex:1;" onclick="createOnlineRoom()">Create room</button>
@@ -1014,7 +1027,7 @@
     </div>
 
     <div class="mode-stack" style="margin-bottom:8px;">
-      <button class="btn btn-primary" onclick="rematch()">Rematch</button>
+      <button id="rematchBtn" class="btn btn-primary" onclick="rematch()">Rematch</button>
       <button class="btn btn-ghost" onclick="leaveToMenu()">Back to menu</button>
     </div>
     <a class="back-hub" href="../">Back to hub</a>
@@ -1325,6 +1338,8 @@ function createInitialState(playersConfig) {
     deck.unshift(first);
     first = deck.pop();
   }
+  const carriedWins = carryWins ? carryWins.map(w => w || 0) : null;
+  carryWins = null;
   return {
     players,
     draw: deck,
@@ -1335,8 +1350,17 @@ function createInitialState(playersConfig) {
     message: `${players[0].name}'s turn`,
     winner: null,
     lastFact: null,
+    wins: carriedWins || players.map(() => 0),
     seq: 0
   };
+}
+
+let roomCapacity = 4;
+let carryWins = null;
+function setRoomSize(n, btn) {
+  roomCapacity = n;
+  document.querySelectorAll('#onlinePanel .count-pill').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
 }
 
 function startSolo() {
@@ -1354,6 +1378,19 @@ function startSolo() {
   render();
 }
 
+function startSolo1() {
+  mode = 'solo';
+  mySeat = 0;
+  state = createInitialState([
+    { name: 'You', isBot: false },
+    { name: 'Ada (Bot)', isBot: true }
+  ]);
+  document.getElementById('modeBadge').textContent = '1 vs 1';
+  lastCardPressedForTurn = false;
+  showScreen('gameScreen');
+  render();
+}
+
 function startPassAndPlay() {
   mode = 'pass';
   const configs = [];
@@ -1362,7 +1399,7 @@ function startPassAndPlay() {
     configs.push({ name: `Player ${i + 1}`, isBot: false });
   }
   let b = 0;
-  while (configs.length < 4) {
+  while (configs.length < roomCapacity) {
     configs.push({ name: botNames[b++], isBot: true });
   }
   state = createInitialState(configs);
@@ -1391,6 +1428,8 @@ function leaveToMenu() {
 
 function rematch() {
   document.getElementById('resultOverlay').classList.remove('active');
+  if (state && state.wins && !((state.wins[state.winner] || 0) >= 5)) carryWins = state.wins.slice();
+  else carryWins = null;
   if (mode === 'solo') startSolo();
   else if (mode === 'pass') startPassAndPlay();
   else if (mode === 'online') {
@@ -1480,6 +1519,7 @@ function applyPlayCard(seat, cardId, chosenSuit, saidLast) {
 
   if (player.hand.length === 0) {
     state.winner = seat;
+    state.wins[seat] = (state.wins[seat] || 0) + 1;
     state.message = `${player.name} wins the round!`;
     state.lastFact = randomFact();
     state.seq++;
@@ -1519,12 +1559,13 @@ function applyPlayCard(seat, cardId, chosenSuit, saidLast) {
     const f = randomFact(); state.lastFact = f; showFactBanner(f);
     msg += ` ${state.players[victim].name} is skipped!`;
   } else if (card.num === 14) {
+    advance = 0;
     state.players.forEach((p, i) => { if (i !== seat) drawCards(i, 1); });
     const f = randomFact();
     state.lastFact = f;
     showFactBanner(f);
     sfx('special');
-    msg += ` General market! Everyone else draws 1.`;
+    msg += ` General market! Everyone else picks 1, and ${player.name} plays again.`;
   } else if (card.suit === 'whot') {
     const nextSuit = SUITS.includes(chosenSuit) ? chosenSuit : 'circle';
     state.requestedSuit = nextSuit;
@@ -1739,6 +1780,7 @@ function render(wiggleDiscard = false, bounceDraw = false) {
     el.className = `seat glass ${active}`;
     el.innerHTML = `
       <div class="seat-name">${p.name}</div>
+      <div class="seat-stars">${'★'.repeat((state.wins && state.wins[i]) || 0)}</div>
       <div class="mini-backs">${backs}</div>
       <div class="seat-meta"><span class="card-count-badge">${p.hand.length} cards</span></div>`;
     opps.appendChild(el);
@@ -1768,7 +1810,8 @@ function render(wiggleDiscard = false, bounceDraw = false) {
   }
 
   const me = state.players[viewSeat];
-  document.getElementById('mySeatLabel').textContent = `${me.name} (${me.hand.length})`;
+  const myStars = (state.wins && state.wins[viewSeat]) ? ' ' + '★'.repeat(state.wins[viewSeat]) : '';
+  document.getElementById('mySeatLabel').textContent = `${me.name} (${me.hand.length})${myStars}`;
 
   const myTurnNow = state.turn === viewSeat && !me.isBot && state.winner === null;
   const lastBtn = document.getElementById('lastCardBtn');
@@ -1802,8 +1845,13 @@ function render(wiggleDiscard = false, bounceDraw = false) {
 
 function showResultModal() {
   const winner = state.players[state.winner];
-  document.getElementById('resultTitle').textContent = `${winner.name} wins!`;
-  document.getElementById('resultSub').textContent = winner.seat === mySeat ? 'Clean finish!' : 'Better luck next round.';
+  const wins = state.wins || state.players.map(() => 0);
+  const matchOver = (wins[state.winner] || 0) >= 5;
+  const starsLine = 'Stars: ' + state.players.map((p, i) => `${p.name} ${wins[i] || 0}`).join(' · ');
+  document.getElementById('resultTitle').textContent = matchOver ? `${winner.name} takes the match!` : `${winner.name} wins!`;
+  document.getElementById('resultSub').textContent = (winner.seat === mySeat ? 'Clean finish! ' : 'Better luck next round. ') + starsLine;
+  const rematchBtn = document.getElementById('rematchBtn');
+  if (rematchBtn) rematchBtn.textContent = matchOver ? 'Start new match' : 'Rematch';
   document.getElementById('resultFactText').textContent = state.lastFact || randomFact();
   document.getElementById('resultOverlay').classList.add('active');
   sfx('win');
@@ -1900,7 +1948,7 @@ function joinOnlineRoom() {
 
 function handleHostMessage(conn, data) {
   if (data.type === 'join') {
-    if (lobbyPlayers.length >= 4) return;
+    if (lobbyPlayers.length >= roomCapacity) return;
     const seat = lobbyPlayers.length;
     lobbyPlayers.push({ seat, name: data.name || `Player ${seat + 1}`, isBot: false, peerId: conn.peer });
     clientConns.push({ peerId: conn.peer, conn, seat });
@@ -2134,7 +2182,7 @@ updateWinsUI();
   <div class="modal glass" style="text-align:left;max-height:82vh;overflow-y:auto;">
     <h2 style="margin:0 0 10px;font-size:22px;">How to play</h2>
     <p style="color:var(--muted);font-size:13px;margin:0 0 8px;"><strong style="color:#e2e8f0;">The goal:</strong> empty your hand first. Match the card on top of the pile, or throw a Whot! 20 and call any card you like.</p>
-    <p style="color:var(--muted);font-size:13px;margin:0 0 8px;"><strong style="color:#e2e8f0;">Special cards:</strong> 1 holds the next player, 2 makes them pick 2, 5 makes them pick 3, 8 skips the next player, 14 asks for any card, 20 is the Whot! wild.</p>
+    <p style="color:var(--muted);font-size:13px;margin:0 0 8px;"><strong style="color:#e2e8f0;">Special cards:</strong> 1 holds the next player, 2 makes them pick 2, 5 makes them pick 3, 8 skips the next player, 14 is general market: everyone else picks a card and you play again, 20 is the Whot! wild.</p>
     <p style="color:var(--muted);font-size:13px;margin:0 0 8px;"><strong style="color:#e2e8f0;">Pass and play:</strong> everyone shares one phone. After each turn the game announces who is next; pass the phone to that player and tap Ready. Their cards stay hidden until they tap.</p>
     <p style="color:var(--muted);font-size:13px;margin:0 0 8px;"><strong style="color:#e2e8f0;">Online room:</strong> one player taps Create room and gets a 4-letter code. Everyone else opens this same link on their own phone, taps Online Room, types the code and taps Join. The host starts the game once everyone is in the lobby.</p>
     <p style="color:var(--muted);font-size:13px;margin:0 0 12px;"><strong style="color:#e2e8f0;">Turn timer:</strong> you get 20 seconds per turn. Run out and the game draws for you and moves on, so nobody stalls.</p>
