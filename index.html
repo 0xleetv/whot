@@ -701,6 +701,12 @@
 
   .overlay.active { display: flex; }
 
+  #pauseOverlay { background: rgba(2, 6, 23, 0.97); backdrop-filter: blur(26px); -webkit-backdrop-filter: blur(26px); }
+
+  #turnTimerWrap { width: 100%; height: 5px; background: rgba(15, 23, 42, 0.65); border-radius: 999px; overflow: hidden; margin: 10px 0 0; display: none; }
+  #turnTimerFill { height: 100%; width: 100%; border-radius: 999px; background: linear-gradient(90deg, #38bdf8, #6366f1); transition: width 0.25s linear; }
+  #turnTimerWrap.urgent #turnTimerFill { background: #f97316; }
+
   .modal {
     width: 100%;
     max-width: 400px;
@@ -883,6 +889,7 @@
       <div id="onlinePanel" class="sub-panel" style="display:none;">
         <label>Your name</label>
         <input id="onlineName" class="input" maxlength="14" placeholder="Player" value="Player">
+        <p style="font-size:12px;color:#93c5fd;margin:8px 0 0;">Joining friends? They open this same link, tap Online Room, type the host's code and tap Join.</p>
         <div style="height:10px;"></div>
         <div class="row">
           <button class="btn btn-primary" style="flex:1;" onclick="createOnlineRoom()">Create room</button>
@@ -904,7 +911,8 @@
         </div>
       </div>
 
-      <a class="back-hub" href="../">Back to hub</a>
+      <button class="btn btn-ghost" style="width:100%;margin-bottom:10px;" onclick="openHelp()">How to play</button>
+    <a class="back-hub" href="../">Back to hub</a>
     </div>
   </section>
 
@@ -938,7 +946,8 @@
       </div>
     </div>
 
-    <div id="factBanner">
+    <div id="turnTimerWrap"><div id="turnTimerFill"></div></div>
+  <div id="factBanner">
       <strong>Did you know?</strong>
       <span id="factBannerText"></span>
     </div>
@@ -968,9 +977,10 @@
 
 <!-- WHOT SHAPE PICKER -->
 <div id="shapeOverlay" class="overlay">
-  <div class="modal glass">
-    <h2 style="margin:0 0 6px;font-size:22px;">Pick a shape</h2>
-    <p style="color:var(--muted);font-size:13px;margin:0;">Every player must match this shape next.</p>
+  <div class="modal glass" style="position:relative;">
+    <button aria-label="Cancel" onclick="cancelWhotPick()" style="position:absolute;top:10px;right:10px;width:34px;height:34px;border-radius:50%;border:1px solid rgba(148,163,184,0.35);background:rgba(15,23,42,0.7);color:#cbd5e1;font-size:16px;cursor:pointer;">✕</button>
+    <h2 style="margin:0 0 6px;font-size:22px;">Pick the card you want to call</h2>
+    <p style="color:var(--muted);font-size:13px;margin:0;">Every player must match this card next.</p>
     <div class="shape-picker">
       <button class="shape-pick-btn" onclick="chooseWhotShape('circle')"><span class="shape circle lg"></span>Circle</button>
       <button class="shape-pick-btn" onclick="chooseWhotShape('triangle')"><span class="shape triangle lg"></span>Triangle</button>
@@ -1082,7 +1092,43 @@ const HISTORY_FACTS = [
   "Aso Rock, the giant rock overlooking Abuja, gave the city's seat of power its name.",
   "The Kano Durbar parade brings horsemen in full regalia through the city in waves of color.",
   "During the 2012 conflict in Mali, librarians and families smuggled hundreds of thousands of Timbuktu manuscripts to safety.",
-  "Amapiano, born in South Africa, became a worldwide club sound within a single decade."
+  "Amapiano, born in South Africa, became a worldwide club sound within a single decade.",
+  "The Sahara was a green land of rivers and lakes just a few thousand years ago.",
+  "Timbuktu was once so rich that legends claimed its streets were paved with gold.",
+  "The world's oldest still-running university, al-Qarawiyyin in Fez, Morocco, was founded by a woman, Fatima al-Fihri, in 859.",
+  "Ancient Egyptians played senet more than 5,000 years ago, one of the oldest board games on Earth.",
+  "Mancala, the family of counting-and-sowing board games, has been played across Africa for centuries.",
+  "Akan goldsmiths cast tiny brass weights to weigh gold dust, each one a miniature sculpture.",
+  "The legend of coffee's discovery, a shepherd named Kaldi and his dancing goats, comes from Ethiopia's Kaffa highlands.",
+  "Nile crocodiles have patrolled African rivers almost unchanged for millions of years.",
+  "Elephants rumble at frequencies too low for human ears, and other elephants feel them through the ground kilometres away.",
+  "The okapi, a giraffe relative with striped legs, was unknown to science until 1901.",
+  "The goliath frog of Cameroon grows to the size of a house cat, the biggest frog in the world.",
+  "The Great Green Wall aims to plant a belt of trees about 8,000 km long across the Sahel.",
+  "The Dangote refinery in Lagos is the largest single-train refinery in the world.",
+  "Zanzibar once ruled the world clove trade as the Sultan's spice island.",
+  "Lake Malawi holds over 1,000 species of fish, more than any other lake on Earth.",
+  "Mount Nyiragongo in the Congo holds one of the world's largest and most active lava lakes.",
+  "Africa's lowest point is Lake Assal in Djibouti, more than 150 meters below sea level; its highest is Kilimanjaro.",
+  "The Namib is the oldest desert on Earth, having stayed dry for tens of millions of years.",
+  "Fossil footprints at Laetoli in Tanzania prove human ancestors walked upright 3.6 million years ago.",
+  "Every human on Earth traces their deepest roots to Africa, where our species appeared about 300,000 years ago.",
+  "Swahili coast merchants traded with China and India long before European ships sailed in.",
+  "In 1414, a giraffe from Malindi, Kenya, was gifted to the Chinese emperor and caused a sensation at the Ming court.",
+  "Lagos was first called Eko by its Yoruba founders, long before any European arrived.",
+  "The name Nigeria was coined in 1897 by writer Flora Shaw, after the Niger River.",
+  "For centuries European mapmakers argued over where the Niger River actually ended.",
+  "More than half of Nigeria's people are under 30, one of the youngest populations on Earth.",
+  "In 2022, Burna Boy became the first African artist to headline New York's Madison Square Garden.",
+  "The kora, a 21-string harp-lute, is played by griots whose families have kept West African history for centuries.",
+  "Igbo-Ora in Oyo State is known as the twin capital of the world for its extraordinary twin birth rate.",
+  "Aso ebi culture turns every Nigerian party into a matching uniform show.",
+  "The Ishango bone, a 20,000-year-old tally stick found near Lake Edward, is among the world's oldest mathematical artifacts.",
+  "Yoruba counting runs in twenties, a system mathematicians around the world still study.",
+  "Wole Soyinka of Nigeria became the first African to win the Nobel Prize in Literature, in 1986.",
+  "The Yoruba talking drum can mimic the tones of human speech.",
+  "In 2001, Agbani Darego of Nigeria became the first African to win Miss World.",
+  "Ganvie in Benin, a village built entirely on stilts over a lake, sheltered its people from slave raids for centuries."
 ];
 
 /* =========================================================================
@@ -1318,6 +1364,7 @@ function startPassAndPlay() {
 }
 
 function leaveToMenu() {
+  stopTurnTimer();
   clearTimeout(botTimer);
   document.getElementById('passOverlay').classList.remove('active');
   document.getElementById('shapeOverlay').classList.remove('active');
@@ -1385,10 +1432,13 @@ function toggleSound() {
 }
 function openPause() {
   clearTimeout(botTimer);
+  stopTurnTimer();
   document.getElementById('pauseOverlay').classList.add('active');
 }
 function resumeGame() {
   document.getElementById('pauseOverlay').classList.remove('active');
+  timerLastTurn = null;
+  reconcileTurnTimer();
   maybeScheduleBot();
 }
 
@@ -1582,6 +1632,12 @@ function chooseWhotShape(suit) {
   dispatchPlay(seat, cardId, suit, lastCardPressedForTurn);
 }
 
+function cancelWhotPick() {
+  document.getElementById('shapeOverlay').classList.remove('active');
+  pendingWhotCardId = null;
+  render();
+}
+
 function onDrawClick() {
   if (!isMyTurn()) return;
   const seat = activeHumanSeat();
@@ -1604,7 +1660,9 @@ function maybeScheduleBot() {
   if (!document.getElementById('pauseOverlay').classList.contains('active')) {
     const cur = state.players[state.turn];
     if (!cur.isBot) return;
-    botTimer = setTimeout(() => runBotTurn(state.turn), 850);
+    const thinkingName = state.players[state.turn].name;
+    document.getElementById('statusPill').textContent = thinkingName + ' is thinking...';
+    botTimer = setTimeout(() => runBotTurn(state.turn), 1200 + Math.floor(Math.random() * 1700));
   }
 }
 
@@ -1677,6 +1735,7 @@ function render(wiggleDiscard = false, bounceDraw = false) {
   });
 
   document.getElementById('statusPill').textContent = state.message;
+  reconcileTurnTimer();
   document.getElementById('drawCount').textContent = state.draw.length;
 
   const drawPileEl = document.getElementById('drawPile');
@@ -1915,6 +1974,86 @@ function renderLobby() {
 }
 
 updateWinsUI();
+
+/* ==================== TURN TIMER ==================== */
+const TURN_SECONDS = 20;
+let turnTimerId = null;
+let turnDeadline = 0;
+let timerLastTurn = null;
+function stopTurnTimer(hide) {
+  if (turnTimerId) { clearInterval(turnTimerId); turnTimerId = null; }
+  const wrap = document.getElementById('turnTimerWrap');
+  if (wrap && hide !== false) wrap.style.display = 'none';
+}
+function renderTimerFill(leftMs) {
+  const wrap = document.getElementById('turnTimerWrap');
+  const fill = document.getElementById('turnTimerFill');
+  if (!wrap || !fill) return;
+  const frac = Math.max(0, Math.min(1, leftMs / (TURN_SECONDS * 1000)));
+  wrap.style.display = 'block';
+  fill.style.width = (frac * 100).toFixed(1) + '%';
+  wrap.classList.toggle('urgent', frac < 0.25);
+}
+function tickTurnTimer() {
+  const left = turnDeadline - Date.now();
+  if (left <= 0) {
+    stopTurnTimer();
+    if (!state || state.winner !== null) return;
+    const seat = state.turn;
+    const cur = state.players[seat];
+    if (cur.isBot) return;
+    if (state.drawnPlayableCardId !== null) {
+      const forced = cur.hand.find(c => c.id === state.drawnPlayableCardId);
+      if (forced) {
+        let suit = null;
+        if (forced.suit === 'whot') {
+          const counts = {};
+          cur.hand.forEach(c => { if (c.suit !== 'whot') counts[c.suit] = (counts[c.suit] || 0) + 1; });
+          suit = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0] || 'circle';
+        }
+        state.message = 'Time up. Auto-playing for ' + cur.name + '.';
+        dispatchPlay(seat, forced.id, suit, false);
+        return;
+      }
+    }
+    state.message = 'Time up. ' + cur.name + ' draws.';
+    applyDrawCard(seat);
+    return;
+  }
+  renderTimerFill(left);
+}
+function startTurnTimer() {
+  stopTurnTimer();
+  if (!state || state.winner !== null) return;
+  const cur = state.players[state.turn];
+  if (cur.isBot) return;
+  turnDeadline = Date.now() + TURN_SECONDS * 1000;
+  renderTimerFill(TURN_SECONDS * 1000);
+  turnTimerId = setInterval(tickTurnTimer, 250);
+}
+function reconcileTurnTimer() {
+  if (!state || state.winner !== null) { stopTurnTimer(); return; }
+  const cur = state.players[state.turn];
+  if (cur.isBot) { stopTurnTimer(); return; }
+  if (state.turn !== timerLastTurn) { timerLastTurn = state.turn; startTurnTimer(); }
+}
+function openHelp() { document.getElementById('helpOverlay').classList.add('active'); }
+function closeHelp() { document.getElementById('helpOverlay').classList.remove('active'); }
+
+updateWinsUI();
 </script>
+<!-- HELP / HOW TO JOIN OVERLAY -->
+<div id="helpOverlay" class="overlay">
+  <div class="modal glass" style="text-align:left;max-height:82vh;overflow-y:auto;">
+    <h2 style="margin:0 0 10px;font-size:22px;">How to play</h2>
+    <p style="color:var(--muted);font-size:13px;margin:0 0 8px;"><strong style="color:#e2e8f0;">The goal:</strong> empty your hand first. Match the card on top of the pile, or throw a Whot! 20 and call any card you like.</p>
+    <p style="color:var(--muted);font-size:13px;margin:0 0 8px;"><strong style="color:#e2e8f0;">Special cards:</strong> 1 holds the next player, 2 makes them pick 2, 5 makes them pick 3, 8 skips the next player, 14 asks for any card, 20 is the Whot! wild.</p>
+    <p style="color:var(--muted);font-size:13px;margin:0 0 8px;"><strong style="color:#e2e8f0;">Pass and play:</strong> everyone shares one phone. After each turn the game announces who is next; pass the phone to that player and tap Ready. Their cards stay hidden until they tap.</p>
+    <p style="color:var(--muted);font-size:13px;margin:0 0 8px;"><strong style="color:#e2e8f0;">Online room:</strong> one player taps Create room and gets a 4-letter code. Everyone else opens this same link on their own phone, taps Online Room, types the code and taps Join. The host starts the game once everyone is in the lobby.</p>
+    <p style="color:var(--muted);font-size:13px;margin:0 0 12px;"><strong style="color:#e2e8f0;">Turn timer:</strong> you get 20 seconds per turn. Run out and the game draws for you and moves on, so nobody stalls.</p>
+    <button class="btn btn-primary" style="width:100%;" onclick="closeHelp()">Got it</button>
+  </div>
+</div>
+
 </body>
 </html>
