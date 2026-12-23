@@ -15,13 +15,14 @@
     --accent-glow: rgba(59, 130, 246, 0.45);
     --text: #f8fafc;
     --muted: #94a3b8;
-    --card-bg: #f8fafc;
-    --card-ink: #0f172a;
-    --suit-circle: #1d4ed8;
-    --suit-triangle: #0284c7;
-    --suit-cross: #4f46e5;
-    --suit-star: #0ea5e9;
-    --suit-square: #1e40af;
+    --card-bg: #fdfcfa;
+    --card-ink: #7f1d1d;
+    --whot-red: #9b1b1b;
+    --suit-circle: var(--whot-red);
+    --suit-triangle: var(--whot-red);
+    --suit-cross: var(--whot-red);
+    --suit-star: var(--whot-red);
+    --suit-square: var(--whot-red);
     --whot-bg: linear-gradient(135deg, #0f172a 0%, #1e3a8a 50%, #2563eb 100%);
   }
 
@@ -485,7 +486,7 @@
     border-radius: 12px;
     background: var(--card-bg);
     color: var(--card-ink);
-    border: 2px solid rgba(15, 23, 42, 0.14);
+    border: 2px solid rgba(127, 29, 29, 0.28);
     box-shadow: 0 8px 20px rgba(0, 0, 0, 0.42);
     display: flex;
     flex-direction: column;
@@ -502,9 +503,9 @@
   }
 
   .card.back {
-    background: linear-gradient(145deg, #0f172a 0%, #1e3a8a 100%);
-    border: 2px solid rgba(96, 165, 250, 0.55);
-    color: #93c5fd;
+    background: linear-gradient(145deg, #7f1d1d 0%, #b91c1c 100%);
+    border: 2px solid rgba(255, 255, 255, 0.45);
+    color: #fecaca;
   }
 
   .card.back::after {
@@ -520,9 +521,9 @@
   }
 
   .card.whot {
-    background: var(--whot-bg);
+    background: linear-gradient(160deg, #7f1d1d 0%, #9b1b1b 60%, #7f1d1d 100%);
     color: #ffffff;
-    border: 2px solid #93c5fd;
+    border: 2px solid rgba(255, 255, 255, 0.4);
   }
 
   .card-corner {
@@ -540,6 +541,8 @@
   .card-corner.br { bottom: 6px; right: 7px; transform: rotate(180deg); }
 
   .card-whot-title {
+    font-style: italic;
+    font-family: Georgia, "Times New Roman", serif;
     font-size: 15px;
     font-weight: 900;
     letter-spacing: 0.1em;
@@ -547,7 +550,7 @@
   }
 
   .card.playable {
-    box-shadow: 0 10px 26px rgba(37, 99, 235, 0.55), 0 0 0 2px #60a5fa;
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35), 0 0 0 2px #f59e0b;
   }
 
   .card.unplayable {
@@ -713,7 +716,7 @@
   #pauseOverlay { background: rgba(2, 6, 23, 0.97); backdrop-filter: blur(26px); -webkit-backdrop-filter: blur(26px); }
 
   #turnTimerWrap { width: 100%; height: 5px; background: rgba(15, 23, 42, 0.65); border-radius: 999px; overflow: hidden; margin: 10px 0 0; display: none; }
-  #turnTimerFill { height: 100%; width: 100%; border-radius: 999px; background: linear-gradient(90deg, #38bdf8, #6366f1); transition: width 0.25s linear; }
+  #turnTimerFill { height: 100%; width: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--ra, #38bdf8), var(--ra2, #6366f1)); transition: width 0.25s linear; }
   #turnTimerWrap.urgent #turnTimerFill { background: #f97316; }
 
   .modal {
@@ -811,9 +814,35 @@
     width: 13px;
     height: 18px;
     border-radius: 3px;
-    background: linear-gradient(145deg, #0f172a, #1e3a8a);
-    border: 1px solid rgba(96, 165, 250, 0.5);
+    background: linear-gradient(145deg, #7f1d1d, #b91c1c);
+    border: 1px solid rgba(255, 255, 255, 0.45);
   }
+
+  .fly-card {
+    position: fixed;
+    width: 60px;
+    height: 84px;
+    border-radius: 8px;
+    background: linear-gradient(145deg, #7f1d1d, #b91c1c);
+    border: 2px solid rgba(255, 255, 255, 0.4);
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+    z-index: 9999;
+    pointer-events: none;
+    transition: transform 0.55s cubic-bezier(0.45, 0, 0.2, 1), opacity 0.55s ease;
+  }
+
+  #handContainer { padding-top: 16px; }
+
+  .card::before {
+    content: "";
+    position: absolute;
+    inset: 4px;
+    border: 1px solid rgba(127, 29, 29, 0.15);
+    border-radius: 8px;
+    pointer-events: none;
+  }
+  .card.whot::before { border-color: rgba(255, 255, 255, 0.22); }
+  .card.back::before { display: none; }
 
   .menu-card {
     position: relative;
@@ -865,6 +894,8 @@
   }
 
   .card-whot-title {
+    font-style: italic;
+    font-family: Georgia, "Times New Roman", serif;
     text-shadow: 0 0 16px rgba(147, 197, 253, 0.8);
   }
 </style>
@@ -1297,6 +1328,9 @@ function drawCards(playerIdx, count) {
     state.players[playerIdx].hand.push(c);
     drawn.push(c);
   }
+  if (drawn.length > 0) {
+    state.lastDraw = { seat: playerIdx, t: Date.now(), n: drawn.length };
+  }
   return drawn;
 }
 function nextSeat(fromIdx, step = 1) {
@@ -1653,7 +1687,7 @@ function applyDrawCard(seat) {
     state.message = `${player.name} drew a playable card!`;
   } else {
     state.drawnPlayableCardId = null;
-    state.message = `${player.name} drew a card.`;
+    state.message = `${player.name} draws from the market.`;
     state.turn = nextSeat(seat, 1);
   }
   state.seq++;
@@ -2068,6 +2102,8 @@ function handleClientMessage(data) {
     if (!document.getElementById('gameScreen').classList.contains('active')) showScreen('gameScreen');
     document.getElementById('resultOverlay').classList.remove('active');
     render();
+    maybeFlyDraw();
+    applyRoundAccent();
   }
 }
 
@@ -2092,7 +2128,24 @@ function rollStep(handEl) {
   if (kids.length < 2) return 56;
   return kids[1].offsetLeft - kids[0].offsetLeft;
 }
+function applyFanHand(handEl) {
+  const kids = Array.prototype.slice.call(handEl.children);
+  const n = kids.length;
+  if (n === 0) return;
+  const center = (n - 1) / 2;
+  const rolling = handEl.classList.contains('roll-mode');
+  const step = rolling ? 3 : Math.min(7, 42 / n);
+  const liftK = rolling ? 0.7 : 2.2;
+  kids.forEach((el, i) => {
+    const d = i - center;
+    const rot = d * step;
+    const lift = -Math.abs(d) * Math.abs(d) * liftK;
+    el.style.transform = 'rotate(' + rot + 'deg) translateY(' + lift + 'px)';
+    el.style.transformOrigin = '50% 135%';
+  });
+}
 function applyRollTransform(handEl, animate) {
+  applyFanHand(handEl);
   if (!handEl.classList.contains('roll-mode')) { handEl.style.transform = ''; return; }
   const shift = rollStep(handEl) * rollIndex;
   if (!animate) handEl.classList.add('roll-snap');
@@ -2113,6 +2166,7 @@ function reconcileRollHand(handEl, forcedEl) {
     handEl.classList.remove('roll-mode');
     handEl.style.transform = '';
     rollIndex = 0;
+    applyFanHand(handEl);
   }
 }
 function rollNext() {
@@ -2157,6 +2211,58 @@ let rollStartT = 0;
     if (dx < 0) rollNext(); else rollPrev();
   });
 })();
+
+/* ==================== DRAW FLIGHT + ROUND ACCENT ==================== */
+let lastFlyT = 0;
+function maybeFlyDraw() {
+  if (!state || !state.lastDraw || state.lastDraw.t === lastFlyT) return;
+  lastFlyT = state.lastDraw.t;
+  const info = state.lastDraw;
+  const fromEl = document.getElementById('drawPile');
+  if (!fromEl) return;
+  const from = fromEl.getBoundingClientRect();
+  let toEl = null;
+  if (info.seat === mySeat) {
+    toEl = document.getElementById('handContainer');
+  } else {
+    const opps = document.getElementById('opponentsRow');
+    const order = state.players.map(function (p, i) { return i; }).filter(function (i) { return i !== mySeat; });
+    const idx = order.indexOf(info.seat);
+    toEl = opps && opps.children[idx] ? opps.children[idx] : null;
+  }
+  if (!toEl) return;
+  const to = toEl.getBoundingClientRect();
+  const dx = to.left + to.width / 2 - (from.left + from.width / 2);
+  const dy = to.top + to.height / 2 - (from.top + from.height / 2);
+  const count = Math.min(info.n, 3);
+  for (let k = 0; k < count; k++) {
+    setTimeout(function () {
+      const f = document.createElement('div');
+      f.className = 'fly-card';
+      f.style.left = (from.left + from.width / 2 - 30) + 'px';
+      f.style.top = (from.top + from.height / 2 - 42) + 'px';
+      document.body.appendChild(f);
+      requestAnimationFrame(function () {
+        f.style.transform = 'translate(' + dx + 'px, ' + dy + 'px) rotate(' + (Math.random() * 40 - 20) + 'deg) scale(0.55)';
+        f.style.opacity = '0.12';
+      });
+      setTimeout(function () { f.remove(); }, 640);
+    }, k * 140);
+  }
+}
+const ROUND_ACCENTS = ['#38bdf8', '#34d399', '#fbbf24', '#f472b6', '#a78bfa'];
+function applyRoundAccent() {
+  if (!state) return;
+  const total = (state.wins || []).reduce(function (a, b) { return a + b; }, 0);
+  const acc = ROUND_ACCENTS[total % ROUND_ACCENTS.length];
+  document.documentElement.style.setProperty('--ra', acc);
+  document.documentElement.style.setProperty('--ra2', acc + '88');
+  const pill = document.getElementById('statusPill');
+  if (pill) pill.style.borderColor = acc + '77';
+  document.querySelectorAll('#opponentsRow .seat.active-turn').forEach(function (el) {
+    el.style.borderColor = acc + '99';
+  });
+}
 
 /* ==================== TURN TIMER ==================== */
 const TURN_SECONDS = 20;
@@ -2208,16 +2314,12 @@ function tickTurnTimer() {
 function startTurnTimer() {
   stopTurnTimer();
   if (!state || state.winner !== null) return;
-  const cur = state.players[state.turn];
-  if (cur.isBot) return;
   turnDeadline = Date.now() + TURN_SECONDS * 1000;
   renderTimerFill(TURN_SECONDS * 1000);
   turnTimerId = setInterval(tickTurnTimer, 250);
 }
 function reconcileTurnTimer() {
   if (!state || state.winner !== null) { stopTurnTimer(); return; }
-  const cur = state.players[state.turn];
-  if (cur.isBot) { stopTurnTimer(); return; }
   if (state.turn !== timerLastTurn) { timerLastTurn = state.turn; startTurnTimer(); }
 }
 function openHelp() { document.getElementById('helpOverlay').classList.add('active'); }
