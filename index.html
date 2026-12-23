@@ -1831,17 +1831,28 @@ function runBotTurn(seat) {
     applyDrawCard(seat);
     return;
   }
-  playable.sort((a, b) => {
-    const score = c => c.suit === 'whot' ? 1 : (SPECIAL_NUMS.has(c.num) ? 10 : 5);
-    return score(b) - score(a);
-  });
-  const chosen = playable[0];
+  const plain = playable.filter(c => c.suit !== 'whot' && !SPECIAL_NUMS.has(c.num));
+  const specials = playable.filter(c => c.suit !== 'whot' && SPECIAL_NUMS.has(c.num));
+  let pool;
+  const roll = Math.random();
+  if (bot.hand.length <= 2) {
+    pool = playable;
+  } else if (plain.length && (roll < 0.6 || !specials.length)) {
+    pool = plain;
+  } else if (specials.length && roll < 0.9) {
+    pool = specials;
+  } else {
+    pool = playable;
+  }
+  const chosen = pool[Math.floor(Math.random() * pool.length)];
   let calledSuit = null;
   if (chosen.suit === 'whot') {
     const counts = {};
     SUITS.forEach(s => counts[s] = 0);
     bot.hand.forEach(c => { if (c.suit !== 'whot' && c.id !== chosen.id) counts[c.suit]++; });
-    calledSuit = SUITS.reduce((best, s) => counts[s] > counts[best] ? s : best, 'circle');
+    calledSuit = Math.random() < 0.15
+      ? SUITS[Math.floor(Math.random() * SUITS.length)]
+      : SUITS.reduce((best, s) => counts[s] > counts[best] ? s : best, 'circle');
   }
   applyPlayCard(seat, chosen.id, calledSuit, bot.hand.length === 1);
 }
