@@ -1,0 +1,1850 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Whot! — Classic Nigerian Card Game</title>
+<style>
+  :root {
+    --bg: #070a14;
+    --bg-glow: #0d1b3e;
+    --panel: rgba(14, 22, 46, 0.74);
+    --panel-border: rgba(56, 114, 255, 0.3);
+    --accent: #2563eb;
+    --accent-bright: #3b82f6;
+    --accent-glow: rgba(59, 130, 246, 0.45);
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --card-bg: #f8fafc;
+    --card-ink: #0f172a;
+    --suit-circle: #1d4ed8;
+    --suit-triangle: #0284c7;
+    --suit-cross: #4f46e5;
+    --suit-star: #0ea5e9;
+    --suit-square: #1e40af;
+    --whot-bg: linear-gradient(135deg, #0f172a 0%, #1e3a8a 50%, #2563eb 100%);
+  }
+
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: radial-gradient(circle at 50% 0%, var(--bg-glow) 0%, var(--bg) 68%);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    overflow: hidden;
+  }
+
+  #app {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    max-width: 960px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .glass {
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  }
+
+  .btn {
+    appearance: none;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(30, 58, 138, 0.55);
+    color: var(--text);
+    padding: 13px 18px;
+    border-radius: 14px;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    cursor: pointer;
+    transition: transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.18s ease, box-shadow 0.18s ease;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    text-decoration: none;
+  }
+
+  .btn:hover {
+    background: rgba(37, 99, 235, 0.72);
+    box-shadow: 0 0 20px var(--accent-glow);
+  }
+
+  .btn:active {
+    transform: scale(0.93);
+  }
+
+  .btn-primary {
+    background: linear-gradient(135deg, #2563eb, #1d4ed8);
+    border-color: rgba(147, 197, 253, 0.45);
+    box-shadow: 0 6px 24px rgba(37, 99, 235, 0.42);
+  }
+
+  .btn-primary:hover {
+    background: linear-gradient(135deg, #3b82f6, #2563eb);
+  }
+
+  .btn-ghost {
+    background: rgba(15, 23, 42, 0.65);
+    border-color: rgba(148, 163, 184, 0.25);
+    color: #cbd5e1;
+  }
+
+  .btn-sm {
+    padding: 8px 12px;
+    font-size: 13px;
+    border-radius: 10px;
+  }
+
+  .btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
+  }
+
+  .screen {
+    position: absolute;
+    inset: 0;
+    display: none;
+    flex-direction: column;
+    padding: 16px;
+    z-index: 1;
+  }
+
+  .screen.active {
+    display: flex;
+  }
+
+  /* Menu */
+  #menuScreen {
+    align-items: center;
+    justify-content: center;
+    overflow-y: auto;
+    padding: 24px 16px;
+  }
+
+  .menu-card {
+    width: 100%;
+    max-width: 440px;
+    border-radius: 24px;
+    padding: 26px 22px;
+    text-align: center;
+  }
+
+  .brand-badge {
+    display: inline-block;
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: rgba(59, 130, 246, 0.16);
+    border: 1px solid rgba(59, 130, 246, 0.35);
+    color: #93c5fd;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    margin-bottom: 10px;
+  }
+
+  .title {
+    margin: 0;
+    font-size: 46px;
+    font-weight: 900;
+    letter-spacing: -0.04em;
+    background: linear-gradient(180deg, #ffffff 0%, #93c5fd 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    line-height: 1;
+  }
+
+  .subtitle {
+    margin: 8px 0 18px;
+    color: var(--muted);
+    font-size: 14px;
+  }
+
+  .wins-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: rgba(16, 185, 129, 0.12);
+    border: 1px solid rgba(16, 185, 129, 0.3);
+    color: #6ee7b7;
+    font-size: 13px;
+    font-weight: 700;
+    margin-bottom: 18px;
+  }
+
+  .mode-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+
+  .export-row {
+    display: flex;
+    gap: 8px;
+    margin-top: 4px;
+  }
+
+  .export-row .btn {
+    flex: 1;
+    padding: 10px 12px;
+    font-size: 13px;
+  }
+
+  .toast {
+    margin-top: 8px;
+    min-height: 18px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #6ee7b7;
+  }
+
+  .sub-panel {
+    margin-top: 12px;
+    padding: 14px;
+    border-radius: 16px;
+    background: rgba(7, 10, 20, 0.58);
+    border: 1px solid rgba(59, 130, 246, 0.22);
+    text-align: left;
+  }
+
+  .sub-panel label {
+    display: block;
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 6px;
+    font-weight: 600;
+  }
+
+  .row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .input {
+    width: 100%;
+    padding: 11px 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(148, 163, 184, 0.3);
+    background: rgba(15, 23, 42, 0.85);
+    color: var(--text);
+    font-size: 15px;
+    font-weight: 600;
+    outline: none;
+  }
+
+  .input:focus {
+    border-color: var(--accent-bright);
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.25);
+  }
+
+  .count-pills {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .count-pill {
+    flex: 1;
+    padding: 9px;
+    border-radius: 10px;
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    background: rgba(15, 23, 42, 0.7);
+    color: var(--text);
+    font-weight: 700;
+    cursor: pointer;
+    text-align: center;
+  }
+
+  .count-pill.active {
+    background: var(--accent);
+    border-color: #93c5fd;
+  }
+
+  .room-code-box {
+    text-align: center;
+    padding: 12px;
+    border-radius: 12px;
+    background: rgba(37, 99, 235, 0.14);
+    border: 1px dashed rgba(96, 165, 250, 0.55);
+    margin: 10px 0;
+  }
+
+  .room-code {
+    font-size: 28px;
+    font-weight: 900;
+    letter-spacing: 0.18em;
+    color: #93c5fd;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+
+  .player-list {
+    margin: 10px 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .player-chip {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 12px;
+    border-radius: 10px;
+    background: rgba(30, 41, 59, 0.65);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .back-hub {
+    display: inline-block;
+    margin-top: 12px;
+    color: var(--muted);
+    font-size: 13px;
+    text-decoration: none;
+  }
+
+  .back-hub:hover {
+    color: var(--text);
+  }
+
+  /* History Banner */
+  #factBanner {
+    display: none;
+    margin: 0 auto 4px;
+    width: calc(100% - 8px);
+    max-width: 520px;
+    padding: 10px 14px;
+    border-radius: 14px;
+    background: rgba(15, 23, 42, 0.95);
+    border: 1px solid rgba(96, 165, 250, 0.45);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55), 0 0 18px rgba(59, 130, 246, 0.25);
+    text-align: center;
+    font-size: 12.5px;
+    line-height: 1.35;
+  }
+
+  #factBanner.show { display: block; animation: bannerPop 0.3s ease; }
+
+  @keyframes bannerPop { from { opacity: 0; transform: translateY(6px); } }
+
+  #factBanner strong {
+    color: #60a5fa;
+    text-transform: uppercase;
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    display: block;
+    margin-bottom: 2px;
+  }
+
+  /* Game Screen */
+  #gameScreen {
+    padding: 10px 12px 12px;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .top-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .opponents {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    flex-wrap: nowrap;
+    width: 100%;
+  }
+
+  .seat {
+    flex: 1;
+    max-width: 150px;
+    padding: 8px 10px;
+    border-radius: 14px;
+    text-align: center;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+  }
+
+  .seat.active-turn {
+    border-color: #60a5fa;
+    box-shadow: 0 0 20px rgba(59, 130, 246, 0.45);
+    transform: translateY(-2px);
+  }
+
+  .seat-name {
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .seat-meta {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    margin-top: 3px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .card-count-badge {
+    display: inline-block;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(37, 99, 235, 0.28);
+    color: #dbeafe;
+    font-weight: 800;
+    font-size: 12px;
+  }
+
+  .table-center {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    min-height: 0;
+  }
+
+  .status-pill {
+    padding: 7px 14px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 700;
+    text-align: center;
+    max-width: 94%;
+    color: #e2e8f0;
+  }
+
+  .piles-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 26px;
+  }
+
+  .pile-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .pile-label {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .active-suit-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(37, 99, 235, 0.22);
+    border: 1px solid rgba(96, 165, 250, 0.45);
+    font-size: 12px;
+    font-weight: 700;
+    color: #bfdbfe;
+  }
+
+  /* Cards */
+  .card {
+    position: relative;
+    width: 78px;
+    height: 114px;
+    border-radius: 12px;
+    background: var(--card-bg);
+    color: var(--card-ink);
+    border: 2px solid rgba(15, 23, 42, 0.14);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.42);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.16s ease, opacity 0.16s ease;
+    cursor: pointer;
+  }
+
+  .card.pile-card {
+    width: 92px;
+    height: 134px;
+  }
+
+  .card.back {
+    background: linear-gradient(145deg, #0f172a 0%, #1e3a8a 100%);
+    border: 2px solid rgba(96, 165, 250, 0.55);
+    color: #93c5fd;
+  }
+
+  .card.back::after {
+    content: "WHOT";
+    font-weight: 900;
+    font-size: 15px;
+    letter-spacing: 0.14em;
+    opacity: 0.9;
+    transform: rotate(-18deg);
+    padding: 4px 8px;
+    border: 1.5px solid rgba(147, 197, 253, 0.55);
+    border-radius: 6px;
+  }
+
+  .card.whot {
+    background: var(--whot-bg);
+    color: #ffffff;
+    border: 2px solid #93c5fd;
+  }
+
+  .card-corner {
+    position: absolute;
+    font-size: 13px;
+    font-weight: 900;
+    line-height: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+  }
+
+  .card-corner.tl { top: 6px; left: 7px; }
+  .card-corner.br { bottom: 6px; right: 7px; transform: rotate(180deg); }
+
+  .card-whot-title {
+    font-size: 15px;
+    font-weight: 900;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .card.playable {
+    box-shadow: 0 10px 26px rgba(37, 99, 235, 0.55), 0 0 0 2px #60a5fa;
+  }
+
+  .card.unplayable {
+    opacity: 0.62;
+  }
+
+  /* Pure CSS Suit Shapes */
+  .shape {
+    display: inline-block;
+    position: relative;
+  }
+
+  .shape.lg { width: 34px; height: 34px; }
+  .shape.sm { width: 10px; height: 10px; }
+
+  .shape.circle {
+    border-radius: 50%;
+    background: var(--suit-circle);
+  }
+
+  .shape.square {
+    border-radius: 3px;
+    background: var(--suit-square);
+  }
+
+  .shape.triangle {
+    background: transparent !important;
+    width: 0;
+    height: 0;
+  }
+  .shape.triangle.lg {
+    border-left: 19px solid transparent;
+    border-right: 19px solid transparent;
+    border-bottom: 33px solid var(--suit-triangle);
+  }
+  .shape.triangle.sm {
+    border-left: 5px solid transparent;
+    border-right: 5px solid transparent;
+    border-bottom: 9px solid var(--suit-triangle);
+  }
+
+  .shape.cross { background: transparent !important; }
+  .shape.cross::before,
+  .shape.cross::after {
+    content: "";
+    position: absolute;
+    background: var(--suit-cross);
+    border-radius: 2px;
+  }
+  .shape.cross.lg::before { width: 12px; height: 34px; left: 11px; top: 0; }
+  .shape.cross.lg::after  { width: 34px; height: 12px; left: 0; top: 11px; }
+  .shape.cross.sm::before { width: 4px; height: 10px; left: 3px; top: 0; }
+  .shape.cross.sm::after  { width: 10px; height: 4px; left: 0; top: 3px; }
+
+  .shape.star {
+    background: var(--suit-star);
+    clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
+  }
+
+  /* Animations */
+  @keyframes dealIn {
+    0% { opacity: 0; transform: translateY(42px) scale(0.72) rotate(-8deg); }
+    100% { opacity: 1; transform: translateY(0) scale(1) rotate(0deg); }
+  }
+
+  @keyframes wiggle {
+    0% { transform: scale(1) rotate(0deg); }
+    25% { transform: scale(1.07) rotate(-6deg); }
+    50% { transform: scale(1.07) rotate(6deg); }
+    75% { transform: scale(1.03) rotate(-3deg); }
+    100% { transform: scale(1) rotate(0deg); }
+  }
+
+  @keyframes pileBounce {
+    0% { transform: scale(1); }
+    40% { transform: scale(0.9) translateY(5px); }
+    75% { transform: scale(1.06) translateY(-4px); }
+    100% { transform: scale(1); }
+  }
+
+  .anim-deal { animation: dealIn 0.34s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+  .anim-wiggle { animation: wiggle 0.38s ease; }
+  .anim-bounce { animation: pileBounce 0.32s cubic-bezier(0.34, 1.56, 0.64, 1); }
+
+  .player-area {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .action-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .hand-scroll {
+    width: 100%;
+    overflow-x: auto;
+    padding: 16px 10px 8px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    min-height: 146px;
+    scrollbar-width: none;
+  }
+
+  .hand-scroll::-webkit-scrollbar { display: none; }
+
+  .hand-card {
+    margin-left: -18px;
+    transform-origin: center bottom;
+  }
+
+  .hand-card:first-child { margin-left: 0; }
+
+  .hand-card:hover {
+    transform: translateY(-14px) scale(1.05);
+    z-index: 20 !important;
+  }
+
+  .hand-card.playable {
+    transform: translateY(-6px);
+  }
+
+  .last-card-btn.armed {
+    background: linear-gradient(135deg, #10b981, #059669);
+    border-color: #6ee7b7;
+    box-shadow: 0 0 18px rgba(16, 185, 129, 0.55);
+  }
+
+  .last-card-btn.urgent {
+    background: linear-gradient(135deg, #f59e0b, #d97706);
+    border-color: #fde68a;
+    animation: wiggle 0.9s infinite;
+  }
+
+  .overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(5, 8, 18, 0.82);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    z-index: 80;
+  }
+
+  .overlay.active { display: flex; }
+
+  .modal {
+    width: 100%;
+    max-width: 400px;
+    border-radius: 22px;
+    padding: 24px;
+    text-align: center;
+  }
+
+  .shape-picker {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin-top: 16px;
+  }
+
+  .shape-pick-btn {
+    padding: 14px 8px;
+    border-radius: 14px;
+    background: #f8fafc;
+    color: #0f172a;
+    border: 2px solid transparent;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 800;
+    text-transform: capitalize;
+    cursor: pointer;
+    transition: transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  .shape-pick-btn:active { transform: scale(0.92); }
+
+  .fact-card {
+    margin: 16px 0;
+    padding: 14px 16px;
+    border-radius: 14px;
+    background: rgba(37, 99, 235, 0.14);
+    border: 1px solid rgba(96, 165, 250, 0.35);
+    text-align: left;
+  }
+
+  .fact-card-title {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #60a5fa;
+    margin-bottom: 6px;
+  }
+
+  .fact-card-text {
+    font-size: 14px;
+    line-height: 1.45;
+    color: #f1f5f9;
+  }
+
+  .confetti-piece {
+    position: fixed;
+    top: -12px;
+    width: 9px;
+    height: 14px;
+    border-radius: 2px;
+    z-index: 95;
+    pointer-events: none;
+    animation: confettiFall 2.8s linear forwards;
+  }
+
+  @keyframes confettiFall {
+    0% { transform: translateY(0) rotate(0deg); opacity: 1; }
+    100% { transform: translateY(105vh) rotate(720deg); opacity: 0; }
+  }
+
+  @media (min-width: 640px) {
+    .hand-card { margin-left: -8px; }
+    .card { width: 86px; height: 124px; }
+    .card.pile-card { width: 102px; height: 146px; }
+  }
+
+  .mini-backs {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 2px;
+    margin-top: 5px;
+    max-height: 46px;
+    overflow: hidden;
+    padding: 0 2px;
+  }
+
+  .mini-back {
+    width: 13px;
+    height: 18px;
+    border-radius: 3px;
+    background: linear-gradient(145deg, #0f172a, #1e3a8a);
+    border: 1px solid rgba(96, 165, 250, 0.5);
+  }
+</style>
+</head>
+<body>
+
+<div id="app">
+  <!-- MENU SCREEN -->
+  <section id="menuScreen" class="screen active">
+    <div class="menu-card glass">
+      <div class="brand-badge">0xleetv Play</div>
+      <h1 class="title">WHOT!</h1>
+      <p class="subtitle">The classic Nigerian card game, rebuilt for quick rounds anywhere.</p>
+      <div class="wins-pill">Round wins: <span id="menuWins">0</span></div>
+
+      <div class="mode-stack">
+        <button class="btn btn-primary" onclick="startSolo()">Solo vs 3 Bots</button>
+        <button class="btn" onclick="toggleSubPanel('passPanel')">Pass &amp; Play (2–4 Players)</button>
+        <button class="btn" onclick="toggleSubPanel('onlinePanel')">Online Room (PeerJS)</button>
+      </div>
+
+      <div class="export-row">
+        <button class="btn btn-ghost" onclick="exportHTML()">Export HTML</button>
+        <button class="btn btn-ghost" onclick="copyCode()">Copy Code</button>
+      </div>
+      <div id="exportToast" class="toast"></div>
+
+      <!-- Pass & Play Config -->
+      <div id="passPanel" class="sub-panel" style="display:none;">
+        <label>How many human players around this device?</label>
+        <div class="count-pills">
+          <button class="count-pill active" onclick="setPassCount(2, this)">2</button>
+          <button class="count-pill" onclick="setPassCount(3, this)">3</button>
+          <button class="count-pill" onclick="setPassCount(4, this)">4</button>
+        </div>
+        <button class="btn btn-primary" style="width:100%;" onclick="startPassAndPlay()">Start Pass &amp; Play</button>
+      </div>
+
+      <!-- Online Room Config -->
+      <div id="onlinePanel" class="sub-panel" style="display:none;">
+        <label>Your name</label>
+        <input id="onlineName" class="input" maxlength="14" placeholder="Player" value="Player">
+        <div style="height:10px;"></div>
+        <div class="row">
+          <button class="btn btn-primary" style="flex:1;" onclick="createOnlineRoom()">Create room</button>
+        </div>
+        <div style="height:10px;"></div>
+        <label>Or join with a room code</label>
+        <div class="row">
+          <input id="joinCodeInput" class="input" maxlength="6" placeholder="CODE" style="text-transform:uppercase;">
+          <button class="btn" onclick="joinOnlineRoom()">Join</button>
+        </div>
+        <div id="onlineLobby" style="display:none;">
+          <div class="room-code-box">
+            <div style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:0.1em;">Room Code</div>
+            <div id="displayRoomCode" class="room-code">----</div>
+          </div>
+          <div id="onlineStatus" style="font-size:12px;color:#93c5fd;margin-bottom:6px;"></div>
+          <div id="onlinePlayerList" class="player-list"></div>
+          <button id="startOnlineBtn" class="btn btn-primary" style="width:100%;display:none;" onclick="hostStartOnlineGame()">Start Round</button>
+        </div>
+      </div>
+
+      <a class="back-hub" href="../">Back to hub</a>
+    </div>
+  </section>
+
+  <!-- GAME SCREEN -->
+  <section id="gameScreen" class="screen">
+    <div class="top-bar">
+      <button class="btn btn-ghost btn-sm" onclick="openPause()">Menu</button>
+      <button id="sndBtn" class="btn btn-ghost btn-sm" style="padding:6px 10px;" onclick="toggleSound()">🔊</button>
+      <div id="modeBadge" style="font-size:12px;font-weight:700;color:#93c5fd;">Solo</div>
+      <div style="font-size:12px;font-weight:700;color:#6ee7b7;">Wins: <span id="hudWins">0</span></div>
+    </div>
+
+    <div id="opponentsRow" class="opponents"></div>
+
+    <div class="table-center">
+      <div id="statusPill" class="status-pill glass">Dealing cards...</div>
+      <div class="piles-row">
+        <div class="pile-wrap">
+          <div id="drawPile" class="card pile-card back" onclick="onDrawClick()"></div>
+          <div class="pile-label">Draw (<span id="drawCount">0</span>)</div>
+        </div>
+        <div class="pile-wrap">
+          <div id="discardPile"></div>
+          <div class="pile-label">Discard</div>
+        </div>
+      </div>
+      <div id="activeSuitWrap" style="display:none;">
+        <div class="active-suit-chip">
+          Called: <span id="activeSuitIcon"></span> <span id="activeSuitName"></span>
+        </div>
+      </div>
+    </div>
+
+    <div id="factBanner">
+      <strong>Did you know?</strong>
+      <span id="factBannerText"></span>
+    </div>
+
+    <div class="player-area">
+      <div class="action-bar">
+        <div id="mySeatLabel" style="font-size:13px;font-weight:800;">You</div>
+        <div class="row">
+          <button id="lastCardBtn" class="btn btn-sm last-card-btn" onclick="pressLastCard()">Last card</button>
+          <button id="drawBtn" class="btn btn-sm" onclick="onDrawClick()">Draw</button>
+        </div>
+      </div>
+      <div id="handContainer" class="hand-scroll"></div>
+    </div>
+  </section>
+</div>
+
+<!-- PASS THE PHONE OVERLAY -->
+<div id="passOverlay" class="overlay">
+  <div class="modal glass">
+    <div class="brand-badge">Pass &amp; Play</div>
+    <h2 id="passTitle" style="margin:6px 0 8px;font-size:26px;">Player 2's Turn</h2>
+    <p style="color:var(--muted);font-size:14px;margin:0 0 20px;">Pass the device to this player, then tap below to view your hand.</p>
+    <button class="btn btn-primary" style="width:100%;" onclick="revealPassHand()">Ready — Show my cards</button>
+  </div>
+</div>
+
+<!-- WHOT SHAPE PICKER -->
+<div id="shapeOverlay" class="overlay">
+  <div class="modal glass">
+    <h2 style="margin:0 0 6px;font-size:22px;">Pick a shape</h2>
+    <p style="color:var(--muted);font-size:13px;margin:0;">Every player must match this shape next.</p>
+    <div class="shape-picker">
+      <button class="shape-pick-btn" onclick="chooseWhotShape('circle')"><span class="shape circle lg"></span>Circle</button>
+      <button class="shape-pick-btn" onclick="chooseWhotShape('triangle')"><span class="shape triangle lg"></span>Triangle</button>
+      <button class="shape-pick-btn" onclick="chooseWhotShape('cross')"><span class="shape cross lg"></span>Cross</button>
+      <button class="shape-pick-btn" onclick="chooseWhotShape('star')"><span class="shape star lg"></span>Star</button>
+      <button class="shape-pick-btn" onclick="chooseWhotShape('square')"><span class="shape square lg"></span>Square</button>
+    </div>
+  </div>
+</div>
+
+<!-- ROUND RESULTS OVERLAY -->
+<div id="resultOverlay" class="overlay">
+  <div class="modal glass">
+    <div style="font-size:42px;">🏆</div>
+    <h2 id="resultTitle" style="margin:6px 0 4px;font-size:26px;">Round Over!</h2>
+    <p id="resultSub" style="color:var(--muted);font-size:14px;margin:0 0 12px;"></p>
+
+    <div class="fact-card">
+      <div class="fact-card-title">Did you know?</div>
+      <div id="resultFactText" class="fact-card-text"></div>
+    </div>
+
+    <div class="mode-stack" style="margin-bottom:8px;">
+      <button class="btn btn-primary" onclick="rematch()">Rematch</button>
+      <button class="btn btn-ghost" onclick="leaveToMenu()">Back to menu</button>
+    </div>
+    <a class="back-hub" href="../">Back to hub</a>
+  </div>
+</div>
+
+<!-- PAUSE OVERLAY -->
+<div id="pauseOverlay" class="overlay">
+  <div class="modal glass">
+    <h2 style="margin:0 0 6px;font-size:22px;">Paused</h2>
+    <p style="color:var(--muted);font-size:13px;margin:0 0 16px;">The round stays right here. Continue playing or head back to the menu.</p>
+    <div class="mode-stack" style="margin-bottom:0;">
+      <button class="btn btn-primary" onclick="resumeGame()">Continue round</button>
+      <button class="btn btn-ghost" onclick="leaveToMenu()">Back to menu</button>
+    </div>
+  </div>
+</div>
+<script>
+/* =========================================================================
+   WHOT & HISTORY — Edit these facts anytime! (44 short two-line fun facts)
+   ========================================================================= */
+const HISTORY_FACTS = [
+  "Mansa Musa of the Mali Empire became famous in 1324 for his lavish pilgrimage to Mecca, handing out so much gold he lowered its value in Cairo for years.",
+  "Timbuktu was a booming medieval center of learning, home to hundreds of thousands of manuscripts covering astronomy, law, poetry, and medicine.",
+  "The Songhai Empire under Askia Muhammad stretched across West Africa and organized one of the largest administrative systems of the 1500s.",
+  "Great Zimbabwe’s massive stone walls were built without mortar between the 11th and 15th centuries, showing remarkable Shona engineering.",
+  "The Kingdom of Benin surrounded its capital with giant earthen walls and moats—once among the longest man-made earthworks on Earth.",
+  "The Benin Bronzes were actually cast mostly in brass using the lost-wax method, capturing royal courts and everyday life in stunning detail.",
+  "Kanem-Bornu lasted for over a thousand years around Lake Chad, making it one of the longest-running empires in world history.",
+  "Queen Amina of Zazzau was a 16th-century Hausa leader remembered for expanding trade routes and building fortified walls around towns.",
+  "The ancient Nok culture of central Nigeria created expressive terracotta sculptures more than 2,500 years ago—some of the oldest in West Africa.",
+  "Igbo-Ukwu’s 9th-century bronze finds revealed a sophisticated metalworking tradition and long-distance trade centuries before Europe arrived.",
+  "The city of Kano has been a major trans-Saharan trade hub for centuries, famous for its dyed indigo cloth and leatherwork.",
+  "The Oyo Empire used a powerful cavalry and a system of checks and balances between the Alaafin and the Oyo Mesi council.",
+  "Ifẹ’s brass and terracotta heads, dated around the 12th–15th centuries, stunned art historians with their lifelike realism.",
+  "Ghana became the first sub-Saharan African nation to win independence in 1957, led by Kwame Nkrumah.",
+  "Nigeria gained independence on October 1, 1960, adopting its green-white-green flag designed by Michael Taiwo Akinkunmi.",
+  "The name 'Nigeria' was coined in 1897 by journalist Flora Shaw, inspired by the mighty Niger River.",
+  "Whot was invented in Britain in the 1930s by William Henry Storey, then became a beloved household classic across Nigeria.",
+  "In Nigeria, Whot is often played so competitively that calling 'Last Card!' has its own dramatic timing and house rules.",
+  "Herbert Macaulay is widely called the father of Nigerian nationalism for championing self-rule in the early 20th century.",
+  "Funmilayo Ransome-Kuti led the Abeokuta Women’s Revolt in the 1940s, winning fairer taxes and political rights for women.",
+  "Wole Soyinka became the first African to win the Nobel Prize in Literature in 1986, celebrated for his plays and poetry.",
+  "Chinua Achebe’s 1958 novel 'Things Fall Apart' has been translated into dozens of languages and read worldwide.",
+  "Fela Kuti pioneered Afrobeat in Lagos, blending jazz, funk, highlife, and Yoruba rhythms into an unforgettable sound.",
+  "Nollywood grew from a low-budget 1992 video film boom into one of the world’s largest movie industries by output.",
+  "Nigerian tech inventor Philip Emeagwali won the 1989 Gordon Bell Prize for using massively parallel computers to model oil reservoirs.",
+  "Lagos’s Danfo yellow buses and bustling markets have inspired countless songs, films, and street-fashion trends across Africa.",
+  "Jollof rice’s friendly West African rivalry between Nigeria and Ghana is a cultural staple at parties and online debates.",
+  "Suya, the smoky spiced meat skewer sold by street vendors, is a favorite late-night snack across Nigerian cities.",
+  "The talking drum (gangan) can mimic the pitch and rhythm of spoken Yoruba, sending messages across a crowded square.",
+  "Nsibidi is an ancient system of graphic symbols developed in southeastern Nigeria and Cameroon for art, stories, and secret societies.",
+  "The Aksumite Empire in ancient Ethiopia minted its own gold coins and traded directly with Rome and India.",
+  "Ancient Egypt built the Great Pyramid of Giza over 4,500 years ago—and it stayed the tallest man-made structure for nearly 4,000 years.",
+  "The Library of Alexandria in Egypt was one of the ancient world’s greatest collections of scrolls and scientific thought.",
+  "Queen Nzinga of Ndongo and Matamba skillfully resisted Portuguese expansion in 17th-century Angola through diplomacy and strategy.",
+  "Mansa Musa’s predecessor, Abu Bakr II, reportedly sailed west across the Atlantic with a large fleet in the early 1300s.",
+  "Ethiopia’s rock-hewn churches of Lalibela were carved straight down out of solid volcanic rock in the 12th and 13th centuries.",
+  "Swahili city-states like Kilwa and Zanzibar thrived for centuries by connecting East Africa with Arabia, India, and China.",
+  "The Sahara wasn’t always dry—thousands of years ago it was a green savanna filled with rivers, lakes, and rock paintings.",
+  "The game of Mancala (called Ayo in Nigeria) is one of the oldest board games still played today, sharpening quick mental math.",
+  "Kente cloth from Ghana and Aso-Oke from Nigeria weave family history, status, and proverbs right into their geometric patterns.",
+  "Kenyan activist Wangari Maathai won the 2004 Nobel Peace Prize after her Green Belt Movement planted tens of millions of trees.",
+  "In 1963, the Organization of African Unity was founded in Addis Ababa to promote unity and cooperation across the continent.",
+  "Yoruba mathematics used a base-20 counting system, making large numbers surprisingly neat to break down by twenties.",
+  "Adire tie-dye cloth from Abeokuta turns simple cotton into bold blue patterns using cassava paste and natural indigo."
+];
+
+/* =========================================================================
+   EXPORT & COPY HELPERS
+   ========================================================================= */
+function getStandaloneHTML() {
+  return '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+}
+
+function setToast(msg) {
+  const el = document.getElementById('exportToast');
+  if (!el) return;
+  el.textContent = msg;
+  setTimeout(() => { if (el.textContent === msg) el.textContent = ''; }, 3200);
+}
+
+function exportHTML() {
+  try {
+    const html = getStandaloneHTML();
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'index.html';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    setToast('Downloaded index.html');
+  } catch (e) {
+    setToast('Export failed — use Copy Code');
+  }
+}
+
+function copyCode() {
+  const html = getStandaloneHTML();
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = html;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    ta.remove();
+    setToast('Copied full index.html to clipboard');
+  } catch (e) {
+    setToast('Copy not supported here');
+  }
+}
+
+/* =========================================================================
+   CONSTANTS & STATE
+   ========================================================================= */
+const SUITS = ['circle', 'triangle', 'cross', 'star', 'square'];
+const SPECIAL_NUMS = new Set([1, 2, 5, 8, 14, 20]);
+const STORAGE_WINS_KEY = 'whot_round_wins_v1';
+
+let state = null;
+let mode = 'solo';
+let passHumanCount = 2;
+let mySeat = 0;
+let pendingWhotCardId = null;
+let lastCardPressedForTurn = false;
+let factBannerTimer = null;
+let botTimer = null;
+
+// Online PeerJS state
+let peer = null;
+let isHost = false;
+let roomCode = '';
+let hostConn = null;
+let clientConns = [];
+let lobbyPlayers = [];
+
+function getWins() {
+  try { return parseInt(localStorage.getItem(STORAGE_WINS_KEY) || '0', 10) || 0; }
+  catch (e) { return 0; }
+}
+function addWin() {
+  const w = getWins() + 1;
+  try { localStorage.setItem(STORAGE_WINS_KEY, String(w)); } catch (e) {}
+  updateWinsUI();
+}
+function updateWinsUI() {
+  const w = getWins();
+  document.getElementById('menuWins').textContent = w;
+  document.getElementById('hudWins').textContent = w;
+}
+function randomFact() {
+  return HISTORY_FACTS[Math.floor(Math.random() * HISTORY_FACTS.length)];
+}
+function showFactBanner(text) {
+  const banner = document.getElementById('factBanner');
+  document.getElementById('factBannerText').textContent = text;
+  banner.classList.add('show');
+  if (factBannerTimer) clearTimeout(factBannerTimer);
+  factBannerTimer = setTimeout(() => banner.classList.remove('show'), 5200);
+}
+function shuffle(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+function buildDeck() {
+  const deck = [];
+  let id = 1;
+  for (const suit of SUITS) {
+    for (let num = 1; num <= 14; num++) {
+      deck.push({ id: id++, suit, num });
+    }
+  }
+  for (let w = 0; w < 20; w++) {
+    deck.push({ id: id++, suit: 'whot', num: 20 });
+  }
+  return shuffle(deck);
+}
+function topDiscard() {
+  return state.discard[state.discard.length - 1];
+}
+function isPlayable(card, top, requestedSuit) {
+  if (!card || !top) return false;
+  if (card.suit === 'whot') return true;
+  const targetSuit = requestedSuit || top.suit;
+  if (top.suit === 'whot') return card.suit === targetSuit;
+  return card.suit === targetSuit || card.num === top.num;
+}
+function ensureDrawPile() {
+  if (state.draw.length === 0 && state.discard.length > 1) {
+    const top = state.discard.pop();
+    state.draw = shuffle(state.discard);
+    state.discard = [top];
+  }
+}
+function drawCards(playerIdx, count) {
+  const drawn = [];
+  for (let i = 0; i < count; i++) {
+    ensureDrawPile();
+    if (state.draw.length === 0) break;
+    const c = state.draw.pop();
+    state.players[playerIdx].hand.push(c);
+    drawn.push(c);
+  }
+  return drawn;
+}
+function nextSeat(fromIdx, step = 1) {
+  return (fromIdx + step) % state.players.length;
+}
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+function toggleSubPanel(id) {
+  const el = document.getElementById(id);
+  const showing = el.style.display !== 'none';
+  document.getElementById('passPanel').style.display = 'none';
+  document.getElementById('onlinePanel').style.display = 'none';
+  if (!showing) el.style.display = 'block';
+}
+function setPassCount(n, btn) {
+  passHumanCount = n;
+  document.querySelectorAll('.count-pill').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+}
+
+function createInitialState(playersConfig) {
+  const deck = buildDeck();
+  const players = playersConfig.map((p, i) => ({
+    seat: i,
+    name: p.name,
+    isBot: !!p.isBot,
+    peerId: p.peerId || null,
+    hand: []
+  }));
+  for (let r = 0; r < 6; r++) {
+    for (let p = 0; p < players.length; p++) {
+      players[p].hand.push(deck.pop());
+    }
+  }
+  let first = deck.pop();
+  while (first.suit === 'whot' && deck.length > 0) {
+    deck.unshift(first);
+    first = deck.pop();
+  }
+  return {
+    players,
+    draw: deck,
+    discard: [first],
+    turn: 0,
+    requestedSuit: null,
+    drawnPlayableCardId: null,
+    message: `${players[0].name}'s turn`,
+    winner: null,
+    lastFact: null,
+    seq: 0
+  };
+}
+
+function startSolo() {
+  mode = 'solo';
+  mySeat = 0;
+  state = createInitialState([
+    { name: 'You', isBot: false },
+    { name: 'Ada (Bot)', isBot: true },
+    { name: 'Tunde (Bot)', isBot: true },
+    { name: 'Zainab (Bot)', isBot: true }
+  ]);
+  document.getElementById('modeBadge').textContent = 'Solo vs Bots';
+  lastCardPressedForTurn = false;
+  showScreen('gameScreen');
+  render();
+}
+
+function startPassAndPlay() {
+  mode = 'pass';
+  const configs = [];
+  const botNames = ['Bot A', 'Bot B', 'Bot C'];
+  for (let i = 0; i < passHumanCount; i++) {
+    configs.push({ name: `Player ${i + 1}`, isBot: false });
+  }
+  let b = 0;
+  while (configs.length < 4) {
+    configs.push({ name: botNames[b++], isBot: true });
+  }
+  state = createInitialState(configs);
+  mySeat = 0;
+  lastCardPressedForTurn = false;
+  document.getElementById('modeBadge').textContent = 'Pass & Play';
+  showScreen('gameScreen');
+  render();
+}
+
+function leaveToMenu() {
+  clearTimeout(botTimer);
+  document.getElementById('passOverlay').classList.remove('active');
+  document.getElementById('shapeOverlay').classList.remove('active');
+  document.getElementById('resultOverlay').classList.remove('active');
+  document.getElementById('pauseOverlay').classList.remove('active');
+  if (peer) {
+    try { peer.destroy(); } catch (e) {}
+    peer = null;
+  }
+  clientConns = [];
+  hostConn = null;
+  showScreen('menuScreen');
+}
+
+function rematch() {
+  document.getElementById('resultOverlay').classList.remove('active');
+  if (mode === 'solo') startSolo();
+  else if (mode === 'pass') startPassAndPlay();
+  else if (mode === 'online') {
+    if (isHost) hostStartOnlineGame();
+    else sendToHost({ type: 'rematchRequest' });
+  }
+}
+<script>
+/* =========================================================================
+   SOUND (tiny WebAudio synth, no files, works offline)
+   ========================================================================= */
+let audioCtx = null;
+let soundOn = true;
+function ac() {
+  if (!soundOn) return null;
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    return audioCtx;
+  } catch (e) { return null; }
+}
+function tone(freq, dur, when, type, vol) {
+  const ctx = ac();
+  if (!ctx) return;
+  try {
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = type || 'sine';
+    o.frequency.value = freq;
+    g.gain.value = vol || 0.12;
+    o.connect(g); g.connect(ctx.destination);
+    const t = ctx.currentTime + (when || 0);
+    g.gain.setValueAtTime(vol || 0.12, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.start(t); o.stop(t + dur + 0.02);
+  } catch (e) {}
+}
+function sfx(name) {
+  if (!soundOn) return;
+  if (name === 'play') tone(520, 0.09, 0, 'triangle', 0.1);
+  else if (name === 'draw') tone(340, 0.08, 0, 'triangle', 0.08);
+  else if (name === 'special') { tone(660, 0.1, 0, 'square', 0.08); tone(880, 0.12, 0.09, 'square', 0.08); }
+  else if (name === 'win') { [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.18, i * 0.12, 'triangle', 0.12)); }
+  else if (name === 'deal') tone(300, 0.05, 0, 'triangle', 0.06);
+}
+function toggleSound() {
+  soundOn = !soundOn;
+  document.getElementById('sndBtn').textContent = soundOn ? '🔊' : '🔇';
+}
+function openPause() {
+  clearTimeout(botTimer);
+  document.getElementById('pauseOverlay').classList.add('active');
+}
+function resumeGame() {
+  document.getElementById('pauseOverlay').classList.remove('active');
+  maybeScheduleBot();
+}
+
+function applyPlayCard(seat, cardId, chosenSuit, saidLast) {
+  if (!state || state.winner !== null || state.turn !== seat) return;
+  const player = state.players[seat];
+  const idx = player.hand.findIndex(c => c.id === cardId);
+  if (idx === -1) return;
+  const card = player.hand[idx];
+  const top = topDiscard();
+  if (!isPlayable(card, top, state.requestedSuit)) return;
+  if (state.drawnPlayableCardId !== null && card.id !== state.drawnPlayableCardId) return;
+
+  if (player.hand.length === 1 && !saidLast) {
+    drawCards(seat, 2);
+    sfx('special');
+    state.message = `${player.name} forgot "Last card"! +2 penalty cards.`;
+    state.drawnPlayableCardId = null;
+    state.turn = nextSeat(seat, 1);
+    state.seq++;
+    afterStateChange();
+    return;
+  }
+
+  player.hand.splice(idx, 1);
+  state.discard.push(card);
+  state.drawnPlayableCardId = null;
+  state.requestedSuit = null;
+
+  if (player.hand.length === 0) {
+    state.winner = seat;
+    state.message = `${player.name} wins the round!`;
+    state.lastFact = randomFact();
+    state.seq++;
+    if ((mode === 'solo' && seat === 0) || (mode === 'online' && seat === mySeat) || (mode === 'pass' && !player.isBot)) {
+      addWin();
+    }
+    afterStateChange();
+    return;
+  }
+
+  let msg = `${player.name} played ${card.suit === 'whot' ? 'Whot 20' : card.suit + ' ' + card.num}.`;
+  let advance = 1;
+
+  if (card.num === 1) {
+    advance = 0;
+    sfx('special');
+    msg += ` Hold on! ${player.name} plays again.`;
+  } else if (card.num === 2) {
+    const victim = nextSeat(seat, 1);
+    drawCards(victim, 2);
+    advance = 2;
+    sfx('special');
+    msg += ` ${state.players[victim].name} picks 2!`;
+  } else if (card.num === 5) {
+    const victim = nextSeat(seat, 1);
+    drawCards(victim, 3);
+    advance = 2;
+    sfx('special');
+    msg += ` ${state.players[victim].name} picks 3!`;
+  } else if (card.num === 8) {
+    const victim = nextSeat(seat, 1);
+    advance = 2;
+    sfx('special');
+    msg += ` ${state.players[victim].name} is skipped!`;
+  } else if (card.num === 14) {
+    state.players.forEach((p, i) => { if (i !== seat) drawCards(i, 1); });
+    const f = randomFact();
+    state.lastFact = f;
+    showFactBanner(f);
+    sfx('special');
+    msg += ` General market! Everyone else draws 1.`;
+  } else if (card.suit === 'whot') {
+    const nextSuit = SUITS.includes(chosenSuit) ? chosenSuit : 'circle';
+    state.requestedSuit = nextSuit;
+    const f = randomFact();
+    state.lastFact = f;
+    showFactBanner(f);
+    sfx('special');
+    msg += ` Called ${nextSuit.toUpperCase()}!`;
+  } else {
+    sfx('play');
+  }
+
+  state.turn = nextSeat(seat, advance);
+  state.message = msg;
+  state.seq++;
+  afterStateChange(true);
+}
+
+function applyDrawCard(seat) {
+  if (!state || state.winner !== null || state.turn !== seat) return;
+  const player = state.players[seat];
+  if (state.drawnPlayableCardId !== null) {
+    state.drawnPlayableCardId = null;
+    state.message = `${player.name} passed.`;
+    state.turn = nextSeat(seat, 1);
+    state.seq++;
+    afterStateChange();
+    return;
+  }
+
+  const drawn = drawCards(seat, 1);
+  if (drawn.length === 0) {
+    state.message = `Deck empty — ${player.name} passed.`;
+    state.turn = nextSeat(seat, 1);
+    state.seq++;
+    afterStateChange();
+    return;
+  }
+
+  sfx('draw');
+  const c = drawn[0];
+  if (isPlayable(c, topDiscard(), state.requestedSuit)) {
+    state.drawnPlayableCardId = c.id;
+    state.message = `${player.name} drew a playable card!`;
+  } else {
+    state.drawnPlayableCardId = null;
+    state.message = `${player.name} drew a card.`;
+    state.turn = nextSeat(seat, 1);
+  }
+  state.seq++;
+  afterStateChange(false, true);
+}
+
+function afterStateChange(wiggleDiscard = false, bounceDraw = false) {
+  lastCardPressedForTurn = false;
+  if (mode === 'online' && isHost) broadcastState();
+  render(wiggleDiscard, bounceDraw);
+  checkPassOverlay();
+  maybeScheduleBot();
+}
+
+function checkPassOverlay() {
+  if (mode !== 'pass' || state.winner !== null) return;
+  const cur = state.players[state.turn];
+  if (!cur.isBot) {
+    mySeat = state.turn;
+    document.getElementById('passTitle').textContent = `${cur.name}'s Turn`;
+    document.getElementById('passOverlay').classList.add('active');
+  }
+}
+
+function revealPassHand() {
+  document.getElementById('passOverlay').classList.remove('active');
+  render();
+}
+
+function activeHumanSeat() {
+  return mode === 'pass' ? state.turn : mySeat;
+}
+
+function isMyTurn() {
+  if (!state || state.winner !== null) return false;
+  const seat = activeHumanSeat();
+  return state.turn === seat && !state.players[seat].isBot;
+}
+
+function pressLastCard() {
+  if (!isMyTurn()) return;
+  lastCardPressedForTurn = true;
+  tone(700, 0.08, 0, 'sine', 0.09);
+  render();
+}
+
+function onCardClick(cardId) {
+  if (!isMyTurn()) return;
+  const seat = activeHumanSeat();
+  const card = state.players[seat].hand.find(c => c.id === cardId);
+  if (!card || !isPlayable(card, topDiscard(), state.requestedSuit)) return;
+  if (state.drawnPlayableCardId !== null && card.id !== state.drawnPlayableCardId) return;
+
+  if (card.suit === 'whot') {
+    pendingWhotCardId = card.id;
+    document.getElementById('shapeOverlay').classList.add('active');
+    return;
+  }
+  dispatchPlay(seat, card.id, null, lastCardPressedForTurn);
+}
+
+function chooseWhotShape(suit) {
+  document.getElementById('shapeOverlay').classList.remove('active');
+  if (pendingWhotCardId == null) return;
+  const seat = activeHumanSeat();
+  const cardId = pendingWhotCardId;
+  pendingWhotCardId = null;
+  dispatchPlay(seat, cardId, suit, lastCardPressedForTurn);
+}
+
+function onDrawClick() {
+  if (!isMyTurn()) return;
+  const seat = activeHumanSeat();
+  if (mode === 'online' && !isHost) sendToHost({ type: 'action', action: 'draw', seat });
+  else applyDrawCard(seat);
+}
+
+function dispatchPlay(seat, cardId, chosenSuit, saidLast) {
+  if (mode === 'online' && !isHost) {
+    sendToHost({ type: 'action', action: 'play', seat, cardId, chosenSuit, saidLast });
+  } else {
+    applyPlayCard(seat, cardId, chosenSuit, saidLast);
+  }
+}
+
+function maybeScheduleBot() {
+  clearTimeout(botTimer);
+  if (!state || state.winner !== null) return;
+  if (mode === 'online' && !isHost) return;
+  if (!document.getElementById('pauseOverlay').classList.contains('active')) {
+    const cur = state.players[state.turn];
+    if (!cur.isBot) return;
+    botTimer = setTimeout(() => runBotTurn(state.turn), 850);
+  }
+}
+
+function runBotTurn(seat) {
+  const bot = state.players[seat];
+  const top = topDiscard();
+  let playable = bot.hand.filter(c => isPlayable(c, top, state.requestedSuit));
+  if (state.drawnPlayableCardId !== null) {
+    playable = playable.filter(c => c.id === state.drawnPlayableCardId);
+  }
+  if (playable.length === 0) {
+    applyDrawCard(seat);
+    return;
+  }
+  playable.sort((a, b) => {
+    const score = c => c.suit === 'whot' ? 1 : (SPECIAL_NUMS.has(c.num) ? 10 : 5);
+    return score(b) - score(a);
+  });
+  const chosen = playable[0];
+  let calledSuit = null;
+  if (chosen.suit === 'whot') {
+    const counts = {};
+    SUITS.forEach(s => counts[s] = 0);
+    bot.hand.forEach(c => { if (c.suit !== 'whot' && c.id !== chosen.id) counts[c.suit]++; });
+    calledSuit = SUITS.reduce((best, s) => counts[s] > counts[best] ? s : best, 'circle');
+  }
+  applyPlayCard(seat, chosen.id, calledSuit, bot.hand.length === 1);
+}
+
+function cardHTML(card, extraClass = '') {
+  if (card.suit === 'whot') {
+    return `
+      <div class="card whot ${extraClass}" data-id="${card.id}">
+        <div class="card-corner tl"><span>20</span></div>
+        <div class="card-whot-title">WHOT</div>
+        <div style="font-size:11px;opacity:0.85;margin-top:4px;font-weight:700;">WILD</div>
+        <div class="card-corner br"><span>20</span></div>
+      </div>`;
+  }
+  return `
+    <div class="card ${extraClass}" data-id="${card.id}">
+      <div class="card-corner tl">
+        <span>${card.num}</span>
+        <span class="shape ${card.suit} sm"></span>
+      </div>
+      <span class="shape ${card.suit} lg"></span>
+      <div class="card-corner br">
+        <span>${card.num}</span>
+        <span class="shape ${card.suit} sm"></span>
+      </div>
+    </div>`;
+}
+
+function render(wiggleDiscard = false, bounceDraw = false) {
+  if (!state) return;
+  const viewSeat = mySeat;
+  const opps = document.getElementById('opponentsRow');
+  opps.innerHTML = '';
+  state.players.forEach((p, i) => {
+    if (i === viewSeat) return;
+    const active = state.turn === i && state.winner === null ? 'active-turn' : '';
+    const backs = p.hand.map(() => '<span class="mini-back"></span>').join('');
+    const el = document.createElement('div');
+    el.className = `seat glass ${active}`;
+    el.innerHTML = `
+      <div class="seat-name">${p.name}</div>
+      <div class="mini-backs">${backs}</div>
+      <div class="seat-meta"><span class="card-count-badge">${p.hand.length} cards</span></div>`;
+    opps.appendChild(el);
+  });
+
+  document.getElementById('statusPill').textContent = state.message;
+  document.getElementById('drawCount').textContent = state.draw.length;
+
+  const drawPileEl = document.getElementById('drawPile');
+  if (bounceDraw) {
+    drawPileEl.classList.remove('anim-bounce');
+    void drawPileEl.offsetWidth;
+    drawPileEl.classList.add('anim-bounce');
+  }
+
+  const top = topDiscard();
+  document.getElementById('discardPile').innerHTML = cardHTML(top, `pile-card ${wiggleDiscard ? 'anim-wiggle' : ''}`);
+
+  const suitWrap = document.getElementById('activeSuitWrap');
+  if (state.requestedSuit && top.suit === 'whot') {
+    suitWrap.style.display = 'block';
+    document.getElementById('activeSuitIcon').innerHTML = `<span class="shape ${state.requestedSuit} sm"></span>`;
+    document.getElementById('activeSuitName').textContent = state.requestedSuit.toUpperCase();
+  } else {
+    suitWrap.style.display = 'none';
+  }
+
+  const me = state.players[viewSeat];
+  document.getElementById('mySeatLabel').textContent = `${me.name} (${me.hand.length})`;
+
+  const myTurnNow = state.turn === viewSeat && !me.isBot && state.winner === null;
+  const lastBtn = document.getElementById('lastCardBtn');
+  lastBtn.classList.toggle('armed', lastCardPressedForTurn);
+  lastBtn.classList.toggle('urgent', myTurnNow && me.hand.length === 1 && !lastCardPressedForTurn);
+  lastBtn.disabled = !myTurnNow;
+
+  const drawBtn = document.getElementById('drawBtn');
+  drawBtn.disabled = !myTurnNow;
+  drawBtn.textContent = state.drawnPlayableCardId !== null ? 'Pass' : 'Draw';
+
+  const handEl = document.getElementById('handContainer');
+  handEl.innerHTML = '';
+  me.hand.forEach((c, idx) => {
+    const canPlay = myTurnNow && isPlayable(c, top, state.requestedSuit) &&
+      (state.drawnPlayableCardId === null || c.id === state.drawnPlayableCardId);
+    const wrap = document.createElement('div');
+    wrap.innerHTML = cardHTML(c, `hand-card anim-deal ${canPlay ? 'playable' : 'unplayable'}`);
+    const cardEl = wrap.firstElementChild;
+    cardEl.style.animationDelay = `${Math.min(idx * 30, 180)}ms`;
+    cardEl.style.zIndex = idx;
+    cardEl.onclick = () => onCardClick(c.id);
+    handEl.appendChild(cardEl);
+  });
+
+  if (state.winner !== null) showResultModal();
+}
+
+function showResultModal() {
+  const winner = state.players[state.winner];
+  document.getElementById('resultTitle').textContent = `${winner.name} wins!`;
+  document.getElementById('resultSub').textContent = winner.seat === mySeat ? 'Clean finish!' : 'Better luck next round.';
+  document.getElementById('resultFactText').textContent = state.lastFact || randomFact();
+  document.getElementById('resultOverlay').classList.add('active');
+  sfx('win');
+  spawnConfetti();
+}
+
+function spawnConfetti() {
+  const colors = ['#3b82f6', '#60a5fa', '#f8fafc', '#10b981', '#f59e0b'];
+  for (let i = 0; i < 48; i++) {
+    const p = document.createElement('div');
+    p.className = 'confetti-piece';
+    p.style.left = Math.random() * 100 + 'vw';
+    p.style.background = colors[i % colors.length];
+    p.style.animationDuration = (2 + Math.random() * 1.4) + 's';
+    p.style.animationDelay = (Math.random() * 0.4) + 's';
+    document.body.appendChild(p);
+    setTimeout(() => p.remove(), 3800);
+  }
+}
+
+/* Online Room (PeerJS) */
+function loadPeerJS(cb) {
+  if (window.Peer) return cb();
+  const s = document.createElement('script');
+  s.src = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
+  s.onload = cb;
+  s.onerror = () => {
+    document.getElementById('onlineStatus').textContent = 'Could not load PeerJS (check internet). Solo & Pass and Play work offline!';
+  };
+  document.head.appendChild(s);
+}
+
+function genCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let out = '';
+  for (let i = 0; i < 5; i++) out += chars[Math.floor(Math.random() * chars.length)];
+  return out;
+}
+
+function createOnlineRoom() {
+  mode = 'online';
+  isHost = true;
+  document.getElementById('onlineLobby').style.display = 'block';
+  document.getElementById('onlineStatus').textContent = 'Connecting to PeerJS...';
+  loadPeerJS(() => {
+    roomCode = genCode();
+    const myName = (document.getElementById('onlineName').value || 'Host').trim();
+    peer = new Peer(`whot0x-${roomCode}`);
+    peer.on('open', () => {
+      document.getElementById('displayRoomCode').textContent = roomCode;
+      document.getElementById('onlineStatus').textContent = 'Share this code with friends. Empty seats become bots.';
+      document.getElementById('startOnlineBtn').style.display = 'block';
+      lobbyPlayers = [{ seat: 0, name: myName, isBot: false, peerId: peer.id }];
+      renderLobby();
+    });
+    peer.on('connection', conn => {
+      conn.on('data', data => handleHostMessage(conn, data));
+      conn.on('close', () => handlePeerDisconnect(conn.peer));
+    });
+    peer.on('error', err => {
+      document.getElementById('onlineStatus').textContent = 'Peer error: ' + err.type;
+    });
+  });
+}
+
+function joinOnlineRoom() {
+  const code = (document.getElementById('joinCodeInput').value || '').trim().toUpperCase();
+  if (!code) return;
+  mode = 'online';
+  isHost = false;
+  roomCode = code;
+  document.getElementById('onlineLobby').style.display = 'block';
+  document.getElementById('displayRoomCode').textContent = code;
+  document.getElementById('onlineStatus').textContent = 'Joining room...';
+  loadPeerJS(() => {
+    const myName = (document.getElementById('onlineName').value || 'Player').trim();
+    peer = new Peer();
+    peer.on('open', () => {
+      hostConn = peer.connect(`whot0x-${code}`);
+      hostConn.on('open', () => {
+        hostConn.send({ type: 'join', name: myName });
+        document.getElementById('onlineStatus').textContent = 'Connected! Waiting for host to start.';
+      });
+      hostConn.on('data', data => handleClientMessage(data));
+      hostConn.on('close', () => {
+        if (state) { state.message = 'Host disconnected.'; render(); }
+      });
+    });
+    peer.on('error', err => {
+      document.getElementById('onlineStatus').textContent = 'Could not join: ' + err.type;
+    });
+  });
+}
+
+function handleHostMessage(conn, data) {
+  if (data.type === 'join') {
+    if (lobbyPlayers.length >= 4) return;
+    const seat = lobbyPlayers.length;
+    lobbyPlayers.push({ seat, name: data.name || `Player ${seat + 1}`, isBot: false, peerId: conn.peer });
+    clientConns.push({ peerId: conn.peer, conn, seat });
+    conn.send({ type: 'welcome', seat, lobbyPlayers });
+    broadcastLobby();
+    renderLobby();
+  } else if (data.type === 'action') {
+    if (data.action === 'play') applyPlayCard(data.seat, data.cardId, data.chosenSuit, data.saidLast);
+    if (data.action === 'draw') applyDrawCard(data.seat);
+  } else if (data.type === 'rematchRequest') {
+    hostStartOnlineGame();
+  }
+}
+
+function handlePeerDisconnect(peerId) {
+  const idx = clientConns.findIndex(c => c.peerId === peerId);
+  if (idx !== -1) {
+    const seat = clientConns[idx].seat;
+    clientConns.splice(idx, 1);
+    if (state && state.players[seat]) {
+      state.players[seat].isBot = true;
+      state.players[seat].name += ' (Bot)';
+      state.message = `${state.players[seat].name} took over after disconnect.`;
+      broadcastState();
+      render();
+      maybeScheduleBot();
+    } else {
+      lobbyPlayers = lobbyPlayers.filter(p => p.peerId !== peerId);
+      renderLobby();
+    }
+  }
+}
+
+function hostStartOnlineGame() {
+  const configs = [...lobbyPlayers];
+  let b = 1;
+  while (configs.length < 4) {
+    configs.push({ seat: configs.length, name: `Bot ${b++}`, isBot: true, peerId: null });
+  }
+  mySeat = 0;
+  state = createInitialState(configs);
+  document.getElementById('modeBadge').textContent = `Room ${roomCode}`;
+  showScreen('gameScreen');
+  broadcastState();
+  render();
+}
+
+function broadcastLobby() {
+  clientConns.forEach(c => c.conn.send({ type: 'lobby', lobbyPlayers }));
+}
+function broadcastState() {
+  clientConns.forEach(c => c.conn.send({ type: 'state', state }));
+}
+function sendToHost(msg) {
+  if (hostConn && hostConn.open) hostConn.send(msg);
+}
+
+function handleClientMessage(data) {
+  if (data.type === 'welcome') {
+    mySeat = data.seat;
+    lobbyPlayers = data.lobbyPlayers;
+    renderLobby();
+  } else if (data.type === 'lobby') {
+    lobbyPlayers = data.lobbyPlayers;
+    renderLobby();
+  } else if (data.type === 'state') {
+    state = data.state;
+    document.getElementById('modeBadge').textContent = `Room ${roomCode}`;
+    if (!document.getElementById('gameScreen').classList.contains('active')) showScreen('gameScreen');
+    document.getElementById('resultOverlay').classList.remove('active');
+    render();
+  }
+}
+
+function renderLobby() {
+  const list = document.getElementById('onlinePlayerList');
+  list.innerHTML = '';
+  lobbyPlayers.forEach(p => {
+    const row = document.createElement('div');
+    row.className = 'player-chip';
+    row.innerHTML = `<span>${p.name}</span><span style="color:#93c5fd;">Seat ${p.seat + 1}</span>`;
+    list.appendChild(row);
+  });
+}
+
+updateWinsUI();
+</script>
+</body>
+</html>
