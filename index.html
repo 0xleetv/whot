@@ -832,6 +832,14 @@
   }
 
   #handContainer { padding-top: 16px; }
+  .alias-row { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .alias-avatar {
+    width: 34px; height: 34px; border-radius: 50%; flex-shrink: 0;
+    background: linear-gradient(145deg, #3b82f6, #1e3a8a);
+    color: #fff; font-weight: 800; font-size: 15px;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .alias-avatar.sm { width: 20px; height: 20px; font-size: 11px; vertical-align: middle; margin-right: 5px; }
 
   .card::before {
     content: "";
@@ -911,6 +919,11 @@
       <div class="wins-pill">Round wins: <span id="menuWins">0</span></div>
 
       <div class="mode-stack">
+        <div class="alias-row">
+          <span id="aliasAvatar" class="alias-avatar">Y</span>
+          <input id="aliasInput" class="input" maxlength="12" placeholder="Your name" autocomplete="off">
+        </div>
+        <div style="height:10px;"></div>
         <button class="btn btn-primary" onclick="startSolo()">Solo vs 3 Bots</button>
         <button class="btn" onclick="startSolo1()">1 vs 1 (You vs Bot)</button>
         <button class="btn" onclick="toggleSubPanel('passPanel')">Pass &amp; Play (2 to 4 Players)</button>
@@ -1247,6 +1260,28 @@ let passHumanCount = 2;
 let mySeat = 0;
 let pendingWhotCardId = null;
 let lastCardPressedForTurn = false;
+function getAlias() {
+  const el = document.getElementById('aliasInput');
+  const v = (el && el.value ? el.value : (localStorage.getItem('whot-alias') || '')).trim();
+  return v ? v.slice(0, 12) : '';
+}
+function saveAlias() {
+  const el = document.getElementById('aliasInput');
+  if (!el) return;
+  const v = el.value.trim().slice(0, 12);
+  localStorage.setItem('whot-alias', v);
+  const av = document.getElementById('aliasAvatar');
+  if (av) av.textContent = (v ? v[0].toUpperCase() : 'Y');
+  const on = document.getElementById('onlineName');
+  if (on && !on.value && v) on.value = v;
+}
+(function initAlias() {
+  const el = document.getElementById('aliasInput');
+  if (!el) return;
+  el.value = localStorage.getItem('whot-alias') || '';
+  el.addEventListener('input', saveAlias);
+  saveAlias();
+})();
 let factBannerTimer = null;
 let botTimer = null;
 
@@ -1392,7 +1427,7 @@ function createInitialState(playersConfig) {
     turn: 0,
     requestedSuit: null,
     drawnPlayableCardId: null,
-    message: `${players[0].name}'s turn`,
+    message: `${players[0].name === 'You' ? 'Your' : players[0].name + chr(39) + 's'} turn`,
     winner: null,
     lastFact: null,
     wins: carriedWins || players.map(() => 0),
@@ -1412,7 +1447,7 @@ function startSolo() {
   mode = 'solo';
   mySeat = 0;
   state = createInitialState([
-    { name: 'You', isBot: false },
+    { name: getAlias() || 'You', isBot: false },
     { name: 'Ada (Bot)', isBot: true },
     { name: 'Tunde (Bot)', isBot: true },
     { name: 'Zainab (Bot)', isBot: true }
@@ -1427,7 +1462,7 @@ function startSolo1() {
   mode = 'solo';
   mySeat = 0;
   state = createInitialState([
-    { name: 'You', isBot: false },
+    { name: getAlias() || 'You', isBot: false },
     { name: 'Ada (Bot)', isBot: true }
   ]);
   document.getElementById('modeBadge').textContent = '1 vs 1';
@@ -1441,7 +1476,7 @@ function startPassAndPlay() {
   const configs = [];
   const botNames = ['Bot A', 'Bot B', 'Bot C'];
   for (let i = 0; i < passHumanCount; i++) {
-    configs.push({ name: `Player ${i + 1}`, isBot: false });
+    configs.push({ name: i === 0 && getAlias() ? getAlias() : `Player ${i + 1}`, isBot: false });
   }
   let b = 0;
   while (configs.length < roomCapacity) {
@@ -1611,27 +1646,23 @@ function applyPlayCard(seat, cardId, chosenSuit, saidLast) {
   if (card.num === 1) {
     advance = 0;
     sfx('special');
-    const f = randomFact(); state.lastFact = f; showFactBanner(f);
     msg += ` Hold on! ${player.name} plays again.`;
   } else if (card.num === 2) {
     const victim = nextSeat(seat, 1);
     drawCards(victim, 2);
     advance = 2;
     sfx('special');
-    const f = randomFact(); state.lastFact = f; showFactBanner(f);
     msg += ` ${state.players[victim].name} picks 2!`;
   } else if (card.num === 5) {
     const victim = nextSeat(seat, 1);
     drawCards(victim, 3);
     advance = 2;
     sfx('special');
-    const f = randomFact(); state.lastFact = f; showFactBanner(f);
     msg += ` ${state.players[victim].name} picks 3!`;
   } else if (card.num === 8) {
     const victim = nextSeat(seat, 1);
     advance = 2;
     sfx('special');
-    const f = randomFact(); state.lastFact = f; showFactBanner(f);
     msg += ` ${state.players[victim].name} is skipped!`;
   } else if (card.num === 14) {
     advance = 0;
@@ -1644,9 +1675,6 @@ function applyPlayCard(seat, cardId, chosenSuit, saidLast) {
   } else if (card.suit === 'whot') {
     const nextSuit = SUITS.includes(chosenSuit) ? chosenSuit : 'circle';
     state.requestedSuit = nextSuit;
-    const f = randomFact();
-    state.lastFact = f;
-    showFactBanner(f);
     sfx('special');
     msg += ` Called ${nextSuit.toUpperCase()}!`;
   } else {
@@ -1886,7 +1914,7 @@ function render(wiggleDiscard = false, bounceDraw = false) {
 
   const me = state.players[viewSeat];
   const myStars = (state.wins && state.wins[viewSeat]) ? ' ' + '★'.repeat(state.wins[viewSeat]) : '';
-  document.getElementById('mySeatLabel').textContent = `${me.name} (${me.hand.length})${myStars}`;
+  document.getElementById('mySeatLabel').innerHTML = '<span class="alias-avatar sm">' + (((me.name || 'Y').trim()[0] || 'Y').toUpperCase()) + '</span>' + me.name + ' (' + me.hand.length + ')' + myStars;
 
   const leaveBtnEl = document.getElementById('leaveRoomBtn');
   if (leaveBtnEl) leaveBtnEl.style.display = mode === 'online' ? '' : 'none';
