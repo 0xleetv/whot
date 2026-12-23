@@ -880,6 +880,7 @@
     box-shadow: 0 0 0 2px #f59e0b, 0 8px 20px rgba(0, 0, 0, 0.4);
   }
   #multiBtn.multi-active { border-color: #f59e0b; color: #f59e0b; }
+  .mini-more { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px; margin-left: 2px; border-radius: 9px; background: rgba(56,189,248,0.15); color: #7dd3fc; font-size: 10px; font-weight: 700; }
 
   .menu-card {
     position: relative;
@@ -1295,6 +1296,7 @@ let mySeat = 0;
 let pendingWhotCardId = null;
 let multiMode = false;
 let multiPick = [];
+let multiArmedTurn = null;
 let lastCardPressedForTurn = false;
 function getAlias() {
   const el = document.getElementById('aliasInput');
@@ -1482,6 +1484,7 @@ function setPassCount(n, btn) {
 function createInitialState(playersConfig) {
   multiMode = false;
   multiPick = [];
+  multiArmedTurn = null;
   const deck = buildDeck();
   const players = playersConfig.map((p, i) => ({
     seat: i,
@@ -1841,6 +1844,9 @@ function applyDrawCard(seat) {
   const c = drawn[0];
   if (isPlayable(c, topDiscard(), state.requestedSuit)) {
     state.drawnPlayableCardId = c.id;
+    multiMode = false;
+    multiPick = [];
+    multiArmedTurn = null;
     state.message = `${player.name} drew a playable card!`;
   } else {
     state.drawnPlayableCardId = null;
@@ -1853,6 +1859,11 @@ function applyDrawCard(seat) {
 
 function afterStateChange(wiggleDiscard = false, bounceDraw = false) {
   lastCardPressedForTurn = false;
+  if (multiMode && state && state.turn !== multiArmedTurn) {
+    multiMode = false;
+    multiPick = [];
+    multiArmedTurn = null;
+  }
   if (mode === 'online' && isHost) broadcastState();
   render(wiggleDiscard, bounceDraw);
   checkPassOverlay();
@@ -1932,6 +1943,7 @@ function onMultiClick() {
   if (!multiMode) {
     multiMode = true;
     multiPick = [];
+    multiArmedTurn = state.turn;
     render();
     return;
   }
@@ -1952,6 +1964,7 @@ function confirmMulti() {
 function dispatchMulti(seat, cardIds, chosenSuit, saidLast) {
   multiMode = false;
   multiPick = [];
+  multiArmedTurn = null;
   if (mode === 'online' && !isHost) {
     sendToHost({ type: 'action', action: 'playMulti', seat, cardIds, chosenSuit, saidLast });
   } else {
@@ -2071,7 +2084,9 @@ function render(wiggleDiscard = false, bounceDraw = false) {
   state.players.forEach((p, i) => {
     if (i === viewSeat) return;
     const active = state.turn === i && state.winner === null ? 'active-turn' : '';
-    const backs = p.hand.map(() => '<span class="mini-back"></span>').join('');
+    const shown = p.hand.slice(0, 8);
+    const extra = p.hand.length - shown.length;
+    const backs = shown.map(() => '<span class="mini-back"></span>').join('') + (extra > 0 ? '<span class="mini-more">+' + extra + '</span>' : '');
     const el = document.createElement('div');
     el.className = `seat glass ${active}${p.out ? ' seat-out' : ''}`;
     el.innerHTML = `
