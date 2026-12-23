@@ -840,6 +840,14 @@
     display: inline-flex; align-items: center; justify-content: center;
   }
   .alias-avatar.sm { width: 20px; height: 20px; font-size: 11px; vertical-align: middle; margin-right: 5px; }
+  #aliasAvatar { font-size: 19px; }
+  .avatar-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; justify-items: center; }
+  .avatar-option {
+    width: 54px; height: 54px; border-radius: 50%; border: 2px solid transparent;
+    font-size: 26px; display: flex; align-items: center; justify-content: center;
+    cursor: pointer; padding: 0;
+  }
+  .avatar-option:active { transform: scale(0.9); }
 
   .card::before {
     content: "";
@@ -936,14 +944,19 @@
   <section id="menuScreen" class="screen active">
     <div class="menu-card glass">
       <h1 class="title">WHOT!</h1>
-      <p class="subtitle">The classic Nigerian card game, rebuilt for quick rounds anywhere.</p>
-      <div class="wins-pill">Round wins: <span id="menuWins">0</span></div>
-
+      <p class="subtitle">The classic Nigerian card game, now in your browser.</p>
       <div class="mode-stack">
         <div class="alias-row">
-          <span id="aliasAvatar" class="alias-avatar">Y</span>
+          <span id="aliasAvatar" class="alias-avatar" onclick="openAvatarPicker()" style="cursor:pointer;">Y</span>
           <input id="aliasInput" class="input" maxlength="12" placeholder="Your name" autocomplete="off">
         </div>
+<div id="avatarOverlay" class="overlay">
+  <div style="background:rgba(13,20,38,0.97);border:1px solid rgba(96,165,250,0.35);border-radius:18px;padding:18px;max-width:320px;width:90%;backdrop-filter:blur(18px);">
+    <h3 style="margin:0 0 12px;font-size:16px;">Pick your avatar</h3>
+    <div class="avatar-grid" id="avatarGrid"></div>
+    <button class="btn btn-ghost" style="width:100%;margin-top:14px;" onclick="closeAvatarPicker()">Close</button>
+  </div>
+</div>
         <div style="height:10px;"></div>
         <button class="btn btn-primary" onclick="startSolo()">Solo vs 3 Bots</button>
         <button class="btn" onclick="startSolo1()">1 vs 1 (You vs Bot)</button>
@@ -1008,7 +1021,6 @@
       <button class="btn btn-ghost btn-sm" onclick="openPause()">Menu</button>
       <button id="sndBtn" class="btn btn-ghost btn-sm" style="padding:6px 10px;" onclick="toggleSound()">🔊</button>
       <div id="modeBadge" style="font-size:12px;font-weight:700;color:#93c5fd;">Solo</div>
-      <div style="font-size:12px;font-weight:700;color:#6ee7b7;">Wins: <span id="hudWins">0</span></div>
     </div>
 
     <div id="opponentsRow" class="opponents"></div>
@@ -1289,15 +1301,67 @@ function getAlias() {
   const v = (el && el.value ? el.value : (localStorage.getItem('whot-alias') || '')).trim();
   return v ? v.slice(0, 12) : '';
 }
+const AVATARS = [
+  { e: '\uD83E\uDD81', bg: 'linear-gradient(145deg, #f59e0b, #b45309)' },
+  { e: '\uD83E\uDD85', bg: 'linear-gradient(145deg, #38bdf8, #1d4ed8)' },
+  { e: '\uD83D\uDC18', bg: 'linear-gradient(145deg, #a78bfa, #6d28d9)' },
+  { e: '\uD83C\uDF0D', bg: 'linear-gradient(145deg, #34d399, #047857)' },
+  { e: '\uD83D\uDD25', bg: 'linear-gradient(145deg, #fb7185, #be123c)' },
+  { e: '\uD83C\uDFA7', bg: 'linear-gradient(145deg, #f472b6, #9d174d)' },
+  { e: '\uD83D\uDC8E', bg: 'linear-gradient(145deg, #22d3ee, #0e7490)' },
+  { e: '\uD83D\uDE80', bg: 'linear-gradient(145deg, #fbbf24, #d97706)' },
+  { e: '\u26BD', bg: 'linear-gradient(145deg, #4ade80, #15803d)' },
+  { e: '\u2B50', bg: 'linear-gradient(145deg, #facc15, #a16207)' },
+  { e: '\uD83C\uDFAF', bg: 'linear-gradient(145deg, #f87171, #991b1b)' },
+  { e: '\uD83C\uDCCF', bg: 'linear-gradient(145deg, #c084fc, #7e22ce)' }
+];
+function getAvatarIdx() {
+  const n = parseInt(localStorage.getItem('whot-avatar'), 10);
+  return (n >= 0 && n < AVATARS.length) ? n : -1;
+}
+function paintAvatar(el, name) {
+  if (!el) return;
+  const i = getAvatarIdx();
+  if (i >= 0) {
+    el.textContent = AVATARS[i].e;
+    el.style.background = AVATARS[i].bg;
+  } else {
+    el.textContent = ((name || 'Y').trim()[0] || 'Y').toUpperCase();
+    el.style.background = 'linear-gradient(145deg, #3b82f6, #1e3a8a)';
+  }
+}
 function saveAlias() {
   const el = document.getElementById('aliasInput');
   if (!el) return;
   const v = el.value.trim().slice(0, 12);
   localStorage.setItem('whot-alias', v);
-  const av = document.getElementById('aliasAvatar');
-  if (av) av.textContent = (v ? v[0].toUpperCase() : 'Y');
+  paintAvatar(document.getElementById('aliasAvatar'), v);
   const on = document.getElementById('onlineName');
   if (on && !on.value && v) on.value = v;
+}
+function openAvatarPicker() {
+  const grid = document.getElementById('avatarGrid');
+  if (!grid) return;
+  if (!grid.childElementCount) {
+    AVATARS.forEach(function (a, i) {
+      const b = document.createElement('button');
+      b.className = 'avatar-option';
+      b.textContent = a.e;
+      b.style.background = a.bg;
+      b.onclick = function () { pickAvatar(i); };
+      grid.appendChild(b);
+    });
+  }
+  document.getElementById('avatarOverlay').classList.add('active');
+}
+function pickAvatar(i) {
+  try { localStorage.setItem('whot-avatar', String(i)); } catch (e) {}
+  closeAvatarPicker();
+  saveAlias();
+}
+function closeAvatarPicker() {
+  const o = document.getElementById('avatarOverlay');
+  if (o) o.classList.remove('active');
 }
 (function initAlias() {
   const el = document.getElementById('aliasInput');
@@ -1321,16 +1385,8 @@ function getWins() {
   try { return parseInt(localStorage.getItem(STORAGE_WINS_KEY) || '0', 10) || 0; }
   catch (e) { return 0; }
 }
-function addWin() {
-  const w = getWins() + 1;
-  try { localStorage.setItem(STORAGE_WINS_KEY, String(w)); } catch (e) {}
-  updateWinsUI();
-}
-function updateWinsUI() {
-  const w = getWins();
-  document.getElementById('menuWins').textContent = w;
-  document.getElementById('hudWins').textContent = w;
-}
+function addWin() {}
+function updateWinsUI() {}
 function randomFact() {
   return HISTORY_FACTS[Math.floor(Math.random() * HISTORY_FACTS.length)];
 }
@@ -2074,7 +2130,7 @@ function render(wiggleDiscard = false, bounceDraw = false) {
 
   const me = state.players[viewSeat];
   const myStars = (state.wins && state.wins[viewSeat]) ? ' ' + '★'.repeat(state.wins[viewSeat]) : '';
-  document.getElementById('mySeatLabel').innerHTML = '<span class="alias-avatar sm">' + (((me.name || 'Y').trim()[0] || 'Y').toUpperCase()) + '</span>' + me.name + ' (' + me.hand.length + ')' + myStars;
+  document.getElementById('mySeatLabel').innerHTML = (function () { const i = getAvatarIdx(); const ch = i >= 0 ? AVATARS[i].e : (((me.name || 'Y').trim()[0] || 'Y').toUpperCase()); const bg = i >= 0 ? ' style="background:' + AVATARS[i].bg + '"' : ''; return '<span class="alias-avatar sm"' + bg + '>' + ch + '</span>' + me.name + ' (' + me.hand.length + ')' + myStars; })();
 
   const leaveBtnEl = document.getElementById('leaveRoomBtn');
   if (leaveBtnEl) leaveBtnEl.style.display = mode === 'online' ? '' : 'none';
