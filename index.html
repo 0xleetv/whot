@@ -1426,6 +1426,8 @@ function topDiscard() {
 }
 function isPlayable(card, top, requestedSuit) {
   if (!card || !top) return false;
+  if (state && state.pendingPenalty > 0) return card.num === state.penaltyNum;
+  if (state && state.freeAfterOne != null && state.turn === state.freeAfterOne) return true;
   if (card.suit === 'whot') return true;
   const targetSuit = requestedSuit || top.suit;
   if (top.suit === 'whot') return card.suit === targetSuit;
@@ -1514,6 +1516,10 @@ function createInitialState(playersConfig) {
     discard: [first],
     turn: 0,
     requestedSuit: null,
+    pendingPenalty: 0,
+    penaltyNum: null,
+    freeAfterOne: null,
+    lastMultiCount: null,
     drawnPlayableCardId: null,
     message: `${players[0].name === 'You' ? 'Your turn' : players[0].name + "'s turn"}`,
     winner: null,
@@ -1728,11 +1734,13 @@ function applyPlayCard(seat, cardId, chosenSuit, saidLast) {
     return;
   }
 
+  state.lastMultiCount = 1;
   finishPlay(seat, card, chosenSuit, null);
 }
 
 function finishPlay(seat, card, chosenSuit, leadMsg) {
   const player = state.players[seat];
+  state.freeAfterOne = null;
   let msg = leadMsg;
   if (msg === null) {
     msg = `${player.name} played ${card.suit === 'whot' ? 'Whot 20' : card.suit + ' ' + card.num}.`;
@@ -1741,20 +1749,23 @@ function finishPlay(seat, card, chosenSuit, leadMsg) {
 
   if (card.num === 1) {
     advance = 0;
+    state.freeAfterOne = seat;
     sfx('special');
-    msg += ` Hold on! ${player.name} plays again.`;
+    msg += ` Hold on! ${player.name} plays again, anything goes.`;
   } else if (card.num === 2) {
     const victim = nextSeat(seat, 1);
-    drawCards(victim, 2);
-    advance = 2;
+    state.pendingPenalty = (state.pendingPenalty || 0) + 2 * (state.lastMultiCount || 1);
+    state.penaltyNum = 2;
+    advance = 1;
     sfx('special');
-    msg += ` ${state.players[victim].name} picks 2!`;
+    msg += ` ${state.players[victim].name} picks ${state.pendingPenalty}!`;
   } else if (card.num === 5) {
     const victim = nextSeat(seat, 1);
-    drawCards(victim, 3);
-    advance = 2;
+    state.pendingPenalty = (state.pendingPenalty || 0) + 3 * (state.lastMultiCount || 1);
+    state.penaltyNum = 5;
+    advance = 1;
     sfx('special');
-    msg += ` ${state.players[victim].name} picks 3!`;
+    msg += ` ${state.players[victim].name} picks ${state.pendingPenalty}!`;
   } else if (card.num === 8) {
     const victim = nextSeat(seat, 1);
     advance = 2;
@@ -1819,12 +1830,26 @@ function applyPlayMultiCard(seat, cardIds, chosenSuit, saidLast) {
   }
   const topCard = cards[cards.length - 1];
   const leadMsg = `${player.name} drops ${cards.length} x ${num}, ${topCard.suit} ${topCard.num} on top.`;
+  state.lastMultiCount = cards.length;
   finishPlay(seat, topCard, chosenSuit, leadMsg);
 }
 
 function applyDrawCard(seat) {
   if (!state || state.winner !== null || state.turn !== seat) return;
   const player = state.players[seat];
+  state.freeAfterOne = null;
+  if (state.pendingPenalty > 0) {
+    const n = state.pendingPenalty;
+    drawCards(seat, n);
+    state.pendingPenalty = 0;
+    state.penaltyNum = null;
+    sfx('draw');
+    state.message = `${player.name} picks ${n}.`;
+    state.turn = nextSeat(seat, 1);
+    state.seq++;
+    afterStateChange(true);
+    return;
+  }
   if (state.drawnPlayableCardId !== null) {
     state.drawnPlayableCardId = null;
     state.message = `${player.name} passed.`;
@@ -2021,6 +2046,13 @@ function maybeScheduleBot() {
 function runBotTurn(seat) {
   const bot = state.players[seat];
   const top = topDiscard();
+  if (state.pendingPenalty > 0) {
+    const ids = bot.hand.filter(c => c.num === state.penaltyNum).map(c => c.id);
+    if (ids.length >= 2) { applyPlayMultiCard(seat, ids, null, bot.hand.length === ids.length); return; }
+    if (ids.length === 1) { applyPlayCard(seat, ids[0], null, bot.hand.length === 1); return; }
+    applyDrawCard(seat);
+    return;
+  }
   let playable = bot.hand.filter(c => isPlayable(c, top, state.requestedSuit));
   if (state.drawnPlayableCardId !== null) {
     playable = playable.filter(c => c.id === state.drawnPlayableCardId);
@@ -2145,6 +2177,8 @@ function render(wiggleDiscard = false, bounceDraw = false) {
     suitWrap.style.display = 'none';
   }
 
+  const drawBtnEl = document.getElementById('drawBtn');
+  if (drawBtnEl) drawBtnEl.textContent = state.pendingPenalty > 0 ? 'Pick ' + state.pendingPenalty : 'Draw';
   const me = state.players[viewSeat];
   const myStars = (state.wins && state.wins[viewSeat]) ? ' ' + '★'.repeat(state.wins[viewSeat]) : '';
   document.getElementById('mySeatLabel').innerHTML = (function () { const i = getAvatarIdx(); const ch = i >= 0 ? AVATARS[i].e : (((me.name || 'Y').trim()[0] || 'Y').toUpperCase()); const bg = i >= 0 ? ' style="background:' + AVATARS[i].bg + '"' : ''; return '<span class="alias-avatar sm"' + bg + '>' + ch + '</span>' + me.name + ' (' + me.hand.length + ')' + myStars; })();
@@ -2504,7 +2538,7 @@ function maybeFlyDraw() {
   const to = toEl.getBoundingClientRect();
   const dx = to.left + to.width / 2 - (from.left + from.width / 2);
   const dy = to.top + to.height / 2 - (from.top + from.height / 2);
-  const count = Math.min(info.n, 3);
+  const count = Math.min(info.n, 5);
   for (let k = 0; k < count; k++) {
     setTimeout(function () {
       const f = document.createElement('div');
@@ -2603,7 +2637,7 @@ updateWinsUI();
   <div class="modal glass" style="text-align:left;max-height:82vh;overflow-y:auto;">
     <h2 style="margin:0 0 10px;font-size:22px;">How to play</h2>
     <p style="color:var(--muted);font-size:13px;margin:0 0 8px;"><strong style="color:#e2e8f0;">The goal:</strong> empty your hand first. Match the card on top of the pile, or throw a Whot! 20 and call any card you like.</p>
-    <p style="color:var(--muted);font-size:13px;margin:0 0 8px;"><strong style="color:#e2e8f0;">Special cards:</strong> 1 holds the next player, 2 makes them pick 2, 5 makes them pick 3, 8 skips the next player, 14 is general market: everyone else picks a card and you play again, 20 is the Whot! wild.</p>
+    <p style="color:var(--muted);font-size:13px;margin:0 0 8px;"><strong style="color:#e2e8f0;">Special cards:</strong> 1 holds the next player, 2 makes them pick 2, 5 makes them pick 3, 8 skips the next player, 14 is general market: everyone else picks a card and you play again, 20 is the Whot! wild. A hold plays again and anything can follow it. Pick twos and threes stack: the next player drops more of the same number to pass them on, or picks the full count.</p>
     <p style="color:var(--muted);font-size:13px;margin:0 0 8px;"><strong style="color:#e2e8f0;">Pass and play:</strong> everyone shares one phone. After each turn the game announces who is next; pass the phone to that player and tap Ready. Their cards stay hidden until they tap.</p>
     <p style="color:var(--muted);font-size:13px;margin:0 0 8px;"><strong style="color:#e2e8f0;">Online room:</strong> one player taps Create room and gets a 4-letter code. Everyone else opens this same link on their own phone, taps Online Room, types the code and taps Join. The host starts the game once everyone is in the lobby.</p>
     <p style="color:var(--muted);font-size:13px;margin:0 0 12px;"><strong style="color:#e2e8f0;">Turn timer:</strong> you get 20 seconds per turn. Run out and the game draws for you and moves on, so nobody stalls.</p>
