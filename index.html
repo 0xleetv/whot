@@ -2570,7 +2570,7 @@ function applyRoundAccent() {
 }
 
 /* ==================== TURN TIMER ==================== */
-const TURN_SECONDS = 20;
+const TURN_SECONDS = (new URLSearchParams(window.location.search).has('slow')) ? 90 : 20;
 let turnTimerId = null;
 let turnDeadline = 0;
 let timerLastTurn = null;
