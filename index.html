@@ -451,14 +451,6 @@
   #factBanner.show { display: block; animation: bannerPop 0.3s ease; }
   @media (max-height: 660px) { #factBanner { display: none !important; } }
 
-  @media (max-height: 680px) {
-    #gameScreen { padding: 4px 10px 6px; gap: 3px; }
-    .seat { padding: 4px 7px; }
-    .status-pill { padding: 4px 12px; }
-    .table-center { gap: 5px; }
-    .dup-chips { padding: 3px 10px 2px; }
-    .hand-scroll { padding: 10px 10px 6px; }
-  }
 
   @keyframes bannerPop { from { opacity: 0; transform: translateY(6px); } }
 
@@ -784,6 +776,24 @@
     #gameScreen > .player-area { order: 5; }
   }
 
+  @media (min-width: 900px) {
+    #gameScreen { padding: 16px 26px 14px; gap: 10px; }
+    .table-center { gap: 12px; }
+    .status-pill { margin: 4px auto; }
+    .hand-scroll { padding: 16px 14px 12px; }
+  }
+
+  @media (max-height: 680px) {
+    #gameScreen { padding: 10px 16px 10px; gap: 8px; }
+    .seat { padding: 5px 9px; }
+    .status-pill { padding: 6px 15px; margin: 2px auto; }
+    .table-center { gap: 8px; }
+    .card.pile-card { width: min(84px, 16.5vh); height: min(112px, 18vh); }
+    .hand-scroll { padding: 14px 12px 10px; }
+    #handWrap { max-width: 420px; }
+    .dup-chips { padding: 5px 12px 4px; }
+  }
+
   .hand-scroll.overflow { justify-content: flex-start; }
 
   .hand-card {
@@ -835,7 +845,7 @@
 
   #pauseOverlay { background: rgba(2, 6, 23, 0.97); backdrop-filter: blur(26px); -webkit-backdrop-filter: blur(26px); }
 
-  #turnTimerWrap { width: min(340px, 72%); height: 5px; background: rgba(15, 23, 42, 0.65); border-radius: 999px; overflow: hidden; margin: 2px auto 0; display: none; }
+  #turnTimerWrap { width: min(340px, 72%); height: 5px; background: rgba(15, 23, 42, 0.65); border-radius: 999px; overflow: hidden; margin: 2px auto 0; display: none; flex-shrink: 0; position: relative; z-index: 41; }
   #turnTimerFill { height: 100%; width: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--ra, #38bdf8), var(--ra2, #6366f1)); transition: width 0.25s linear; }
   #turnTimerWrap.urgent #turnTimerFill { background: #f97316; }
 
@@ -968,7 +978,7 @@
   .fly-card i { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-style: italic; font-weight: 800; color: rgba(255,255,255,0.85); font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; }
 
   #handContainer { padding-top: 16px; }
-  .alias-row { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .alias-row { display: flex; align-items: center; gap: 8px; max-width: 300px; margin: 0 auto 10px; }
   .alias-avatar {
     width: 34px; height: 34px; border-radius: 50%; flex-shrink: 0;
     background: linear-gradient(145deg, #3b82f6, #1e3a8a);
