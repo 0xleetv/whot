@@ -6,9 +6,9 @@
 <title>Whot! Classic Nigerian Card Game</title>
 <style>
   :root {
-    --bg: #070a14;
-    --bg-glow: #0d1b3e;
-    --panel: rgba(14, 22, 46, 0.74);
+    --bg: #04060c;
+    --bg-glow: rgba(77, 141, 255, 0.12);
+    --panel: rgba(10, 16, 29, 0.74);
     --panel-border: rgba(56, 114, 255, 0.3);
     --accent: #2563eb;
     --accent-bright: #3b82f6;
@@ -1469,45 +1469,18 @@ function ensureDrawPile() {
 }
 let flySeq = 0;
 function schedulePenaltyPick(seat, n, done) {
-  const stash = [];
-  const step = 180;
+  if (!state || state.winner !== null) { if (done) setTimeout(done, 0); return; }
+  let got = 0;
   for (let i = 0; i < n; i++) {
-    setTimeout(function () {
-      if (!state || state.winner !== null) return;
-      ensureDrawPile();
-      if (state.draw.length === 0) return;
-      const c = state.draw.pop();
-      stash.push(c);
-      state.seq++;
-      render();
-      const deckEl = document.getElementById('drawPile');
-      let toEl;
-      if (seat === mySeat) toEl = document.getElementById('handContainer');
-      else {
-        const order = state.players.map(function (q, j) { return j; }).filter(function (j) { return j !== mySeat; });
-        const oi = order.indexOf(seat);
-        const opps = document.getElementById('opponentsRow');
-        toEl = (opps && opps.children[oi]) ? opps.children[oi] : null;
-      }
-      flyOneDeal(deckEl, toEl);
-    }, i * step);
-    setTimeout(function () {
-      if (!state || state.winner !== null) return;
-      const c = stash.shift();
-      if (!c) return;
-      state.players[seat].hand.push(c);
-      sfx('draw');
-      render();
-    }, i * step + 400);
+    ensureDrawPile();
+    if (state.draw.length === 0) break;
+    const c = state.draw.pop();
+    state.players[seat].hand.push(c);
+    got++;
   }
-  const total = n * step + 460 + 220;
-  busyUntil = Math.max(busyUntil, Date.now() + total);
-  setTimeout(function () {
-    if (!state || state.winner !== null) return;
-    if (done) done();
-  }, total);
+  if (got > 0) { state.seq = (state.seq || 0) + 1; sfx('draw'); render(); }
+  if (done) setTimeout(done, 40);
 }
-
 function drawCards(playerIdx, count) {
   const drawn = [];
   for (let i = 0; i < count; i++) {
@@ -1623,46 +1596,8 @@ let dealUntil = 0;
 let busyUntil = 0;
 function actionLocked() { return (dealUntil > Date.now()) || (busyUntil > Date.now()); }
 let justDealt = false;
-function flyOneDeal(fromEl, toEl) {
-  if (!fromEl || !toEl) return;
-  const from = fromEl.getBoundingClientRect();
-  const to = toEl.getBoundingClientRect();
-  const f = document.createElement('div');
-  f.className = 'fly-card';
-  f.innerHTML = '<i>WHOT</i>';
-  f.style.left = (from.left + from.width / 2 - 30) + 'px';
-  f.style.top = (from.top + from.height / 2 - 42) + 'px';
-  document.body.appendChild(f);
-  const dx = to.left + to.width / 2 - (from.left + from.width / 2);
-  const dy = to.top + to.height / 2 - (from.top + from.height / 2);
-  const shrink = (to.width && to.width < 140) ? 0.55 : 0.85;
-  requestAnimationFrame(function () {
-    f.style.transition = 'transform 0.42s cubic-bezier(.45,.05,.3,1)';
-    f.style.transform = 'translate(' + dx + 'px, ' + dy + 'px) rotate(' + (Math.random() * 14 - 7) + 'deg) scale(' + shrink + ')';
-  });
-  setTimeout(function () { f.remove(); }, 450);
-}
-function playDealAnimation() {
-  if (!state) return 0;
-  const deckEl = document.getElementById('drawPile');
-  if (!deckEl) return 0;
-  const n = state.players.length;
-  for (let r = 0; r < 6; r++) {
-    for (let p = 0; p < n; p++) {
-      const seat = p;
-      let toEl;
-      if (seat === mySeat) toEl = document.getElementById('handContainer');
-      else {
-        const opps = document.getElementById('opponentsRow');
-        const order = state.players.map(function (q, i) { return i; }).filter(function (i) { return i !== mySeat; });
-        const oi = order.indexOf(seat);
-        toEl = opps && opps.children[oi] ? opps.children[oi] : null;
-      }
-      setTimeout(flyOneDeal, (r * n + p) * 115, deckEl, toEl);
-    }
-  }
-  return 6 * n * 115 + 500;
-}
+function flyOneDeal() { return; }
+function playDealAnimation() { return 0; }
 function startSolo() {
   mode = 'solo';
   mySeat = 0;
@@ -2675,9 +2610,30 @@ function applyRollTransform(handEl, animate) {
 function reconcileRollHand(handEl, forcedEl) {
   applyFanHand(handEl);
 }
+function beltWrap(handEl) {
+  if (!handEl || !handEl.classList.contains('overflow')) return;
+  const kids = handEl.children;
+  const n = kids.length;
+  if (n < 3) return;
+  const pitch = kids[1].offsetLeft - kids[0].offsetLeft;
+  if (!(pitch > 0)) return;
+  const max = handEl.scrollWidth - handEl.clientWidth;
+  if (max <= 0) return;
+  let guard = 0;
+  while (handEl.scrollLeft > max - pitch && guard++ < n + 4) {
+    handEl.appendChild(kids[0]);
+    handEl.scrollLeft -= pitch;
+  }
+  guard = 0;
+  while (handEl.scrollLeft < pitch && handEl.scrollLeft >= 0 && guard++ < n + 4) {
+    handEl.insertBefore(kids[kids.length - 1], kids[0]);
+    handEl.scrollLeft += pitch;
+  }
+}
 (function bindRollSwipes() {
   const handEl = document.getElementById('handContainer');
   if (!handEl) return;
+  handEl.addEventListener('scroll', function () { beltWrap(handEl); });
   let dragPid = null, dragStartX = 0, dragStartScroll = 0, dragActive = false;
   handEl.addEventListener('pointerdown', e => {
     if (handEl.scrollWidth <= handEl.clientWidth + 1 || e.pointerType === 'touch') return;
@@ -2704,46 +2660,7 @@ function reconcileRollHand(handEl, forcedEl) {
 
 /* ==================== DRAW FLIGHT + ROUND ACCENT ==================== */
 let lastFlyK = 0;
-function maybeFlyDraw() {
-  if (!state) return;
-  const queue = (state.lastDraws || []).filter(function (d) { return d.k > lastFlyK; });
-  if (!queue.length) return;
-  lastFlyK = queue[queue.length - 1].k;
-  const fromEl = document.getElementById('drawPile');
-  if (!fromEl) return;
-  const from = fromEl.getBoundingClientRect();
-  queue.forEach(function (info, qi) {
-  let toEl = null;
-  if (info.seat === mySeat) {
-    toEl = document.getElementById('handContainer');
-  } else {
-    const opps = document.getElementById('opponentsRow');
-    const order = state.players.map(function (p, i) { return i; }).filter(function (i) { return i !== mySeat; });
-    const idx = order.indexOf(info.seat);
-    toEl = opps && opps.children[idx] ? opps.children[idx] : null;
-  }
-  if (!toEl) return;
-  const to = toEl.getBoundingClientRect();
-  const dx = to.left + to.width / 2 - (from.left + from.width / 2);
-  const dy = to.top + to.height / 2 - (from.top + from.height / 2);
-  const count = Math.min(info.n, 5);
-  for (let k = 0; k < count; k++) {
-    setTimeout(function () {
-      const f = document.createElement('div');
-      f.className = 'fly-card';
-      f.innerHTML = '<i>WHOT</i>';
-      f.style.left = (from.left + from.width / 2 - 30) + 'px';
-      f.style.top = (from.top + from.height / 2 - 42) + 'px';
-      document.body.appendChild(f);
-      requestAnimationFrame(function () {
-        f.style.transition = 'transform 0.5s cubic-bezier(.45,.05,.3,1)';
-        f.style.transform = 'translate(' + dx + 'px, ' + dy + 'px) rotate(' + (Math.random() * 16 - 8) + 'deg) scale(0.72)';
-      });
-      setTimeout(function () { f.remove(); }, 540);
-    }, k * 150 + qi * 520);
-  }
-  });
-}
+function maybeFlyDraw() { return; }
 const ROUND_ACCENTS = ['#38bdf8', '#34d399', '#fbbf24', '#f472b6', '#a78bfa'];
 function applyRoundAccent() {
   if (!state) return;
