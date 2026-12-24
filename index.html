@@ -1036,7 +1036,7 @@
         <div style="height:10px;"></div>
         <label>Or join with a room code</label>
         <div class="row">
-          <input id="joinCodeInput" class="input" maxlength="6" placeholder="CODE" style="text-transform:uppercase;">
+          <input id="joinCodeInput" class="input" maxlength="6" placeholder="CODE" style="text-transform:uppercase;" oninput="previewRoomCode()">
           <button class="btn" onclick="joinOnlineRoom()">Join</button>
         </div>
         <div id="onlineLobby" style="display:none;">
@@ -2663,6 +2663,18 @@ function joinOnlineRoom() {
   roomCode = code;
   document.getElementById('onlineLobby').style.display = 'block';
   document.getElementById('displayRoomCode').textContent = code;
+  if (previewConn && previewConn.open) {
+    hostConn = previewConn;
+    peer = previewPeer;
+    previewConn = null; previewPeer = null;
+    document.getElementById('onlineStatus').textContent = 'Joining...';
+    hostConn.send({ type: 'join', name: (document.getElementById('onlineName').value || 'Player').trim() });
+    hostConn.on('close', () => {
+      if (state) { state.message = 'Host disconnected.'; render(); }
+    });
+    return;
+  }
+  dropPreview();
   document.getElementById('onlineStatus').textContent = 'Joining room...';
   loadPeerJS(() => {
     const myName = (document.getElementById('onlineName').value || 'Player').trim();
@@ -2697,9 +2709,42 @@ function joinOnlineRoom() {
   });
 }
 
+let previewConn = null, previewPeer = null, previewTimer = null;
+function dropPreview() {
+  try { if (previewConn) previewConn.close(); } catch (e) {}
+  try { if (previewPeer) previewPeer.destroy(); } catch (e) {}
+  previewConn = null; previewPeer = null;
+}
+function previewRoomCode() {
+  if (previewTimer) clearTimeout(previewTimer);
+  previewTimer = setTimeout(function () {
+    const code = (document.getElementById('joinCodeInput').value || '').trim().toUpperCase();
+    if (previewConn || previewPeer) dropPreview();
+    if (code.length < 5) {
+      const st0 = document.getElementById('onlineStatus');
+      if (st0 && st0.textContent.indexOf('Room active') === 0) st0.textContent = '';
+      return;
+    }
+    loadPeerJS(() => {
+      previewPeer = new Peer();
+      const conn = previewPeer.connect('whot0x-' + code);
+      conn.on('open', () => { previewConn = conn; conn.send({ type: 'preview' }); });
+      conn.on('data', data => handleClientMessage(data));
+      conn.on('close', () => {
+        const st = document.getElementById('onlineStatus');
+        if (st && st.textContent.indexOf('Room active') === 0) { st.textContent = 'Room closed. Get a fresh code.'; dropPreview(); }
+      });
+      previewPeer.on('error', () => {
+        const st = document.getElementById('onlineStatus');
+        if (st && (st.textContent.indexOf('Room active') === 0 || st.textContent === '')) { st.textContent = 'Room not found. The code may have expired.'; dropPreview(); }
+      });
+    });
+  }, 600);
+}
 function handleHostMessage(conn, data) {
+  if (data.type === 'preview') { conn.send({ type: 'lobbyInfo', count: lobbyPlayers.length, capacity: roomCapacity }); return; }
   if (data.type === 'join') {
-    if (lobbyPlayers.length >= roomCapacity) return;
+    if (lobbyPlayers.length >= roomCapacity) { try { conn.send({ type: 'roomFull' }); } catch (e) {} return; }
     const seat = lobbyPlayers.length;
     lobbyPlayers.push({ seat, name: data.name || `Player ${seat + 1}`, isBot: false, peerId: conn.peer });
     clientConns.push({ peerId: conn.peer, conn, seat });
@@ -2785,6 +2830,11 @@ function handleClientMessage(data) {
   } else if (data.type === 'lobby') {
     lobbyPlayers = data.lobbyPlayers;
     renderLobby();
+  } else if (data.type === 'lobbyInfo') {
+    document.getElementById('onlineStatus').textContent = 'Room active: ' + data.count + ' of ' + data.capacity + ' seats filled. Tap Join to take yours.';
+  } else if (data.type === 'roomFull') {
+    document.getElementById('onlineStatus').textContent = 'Room is full.';
+    dropPreview();
   } else if (data.type === 'hostClosed') {
     setToast('The host closed the room.');
     leaveToMenu();
