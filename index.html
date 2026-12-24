@@ -961,6 +961,14 @@
     font-family: Georgia, "Times New Roman", serif;
     text-shadow: 0 0 16px rgba(147, 197, 253, 0.8);
   }
+
+.dup-chips { display: flex; flex-wrap: nowrap; gap: 7px; padding: 5px 12px 3px; overflow-x: auto; scrollbar-width: none; }
+.dup-chips::-webkit-scrollbar { display: none; }
+.dup-chips:empty { display: none; }
+.dup-chip { position: relative; flex: 0 0 auto; width: 30px; height: 42px; border-radius: 7px; background: linear-gradient(160deg, #131c33, #0a1224); border: 1.5px solid rgba(255,255,255,0.28); box-shadow: 0 2px 6px rgba(0,0,0,0.4); cursor: pointer; padding: 0; }
+.dup-chip .dup-num { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 800; color: #f5c542; }
+.dup-chip .dup-count { position: absolute; top: -5px; right: -5px; min-width: 16px; height: 16px; border-radius: 999px; background: #f5c542; color: #1a1206; font-size: 10px; font-weight: 800; display: flex; align-items: center; justify-content: center; padding: 0 4px; border: 1.5px solid rgba(10,16,29,0.6); }
+.hand-card.dup-flash { box-shadow: 0 0 0 2.5px #f5c542, 0 0 14px rgba(245,197,66,0.65) !important; }
 </style>
 </head>
 <body>
@@ -1084,6 +1092,7 @@
           <button id="drawBtn" class="btn btn-sm" onclick="onDrawClick()">Draw</button>
         </div>
       </div>
+      <div id="dupChips" class="dup-chips"></div>
       <div id="handWrap" style="position: relative;">
         <button class="hand-nav" id="handNavL" aria-label="Scroll cards left" onclick="handNav(-1)">&#8249;</button>
         <button class="hand-nav" id="handNavR" aria-label="Scroll cards right" onclick="handNav(1)">&#8250;</button>
@@ -2622,7 +2631,7 @@ let lastHandCount = 0;
 function applyFanHand(handEl) {
   const kids = Array.prototype.slice.call(handEl.children);
   const n = kids.length;
-  if (n === 0) { handOverflowing = false; lastHandCount = 0; handEl.classList.remove('overflow'); handEl.scrollLeft = 0; return; }
+  if (n === 0) { handOverflowing = false; lastHandCount = 0; handEl.classList.remove('overflow'); handEl.scrollLeft = 0; handEl.style.touchAction = 'pan-y'; updateDupChips(); return; }
   const h0 = kids[0].offsetHeight || 124;
   kids.forEach((el) => {
     const liftNow = 0;
@@ -2644,6 +2653,44 @@ function applyFanHand(handEl) {
   }
   handOverflowing = overflow;
   lastHandCount = kids.length;
+  handEl.style.touchAction = overflow ? 'pan-x' : 'pan-y';
+  updateDupChips();
+}
+function updateDupChips() {
+  const wrap = document.getElementById('dupChips');
+  if (!wrap) return;
+  wrap.innerHTML = '';
+  if (!state || !state.players || state.players[mySeat] == null) return;
+  const hand = state.players[mySeat].hand || [];
+  if (hand.length < 2) return;
+  const counts = {};
+  hand.forEach(c => { counts[c.num] = (counts[c.num] || 0) + 1; });
+  const nums = Object.keys(counts).map(Number).filter(n => counts[n] >= 2);
+  if (!nums.length) return;
+  nums.sort((a, b) => ((a === 20) - (b === 20)) || (a - b));
+  nums.forEach(n => {
+    const chip = document.createElement('button');
+    chip.className = 'dup-chip';
+    chip.type = 'button';
+    chip.setAttribute('aria-label', n + ' x' + counts[n]);
+    chip.innerHTML = '<span class="dup-num">' + n + '</span><span class="dup-count">' + counts[n] + '</span>';
+    chip.addEventListener('click', function () {
+      const ids = hand.filter(c => c.num === n).map(c => c.id);
+      const el = document.getElementById('handContainer');
+      if (!el) return;
+      let first = null;
+      ids.forEach(id => {
+        const k = el.querySelector('[data-id="' + id + '"]');
+        if (k) {
+          k.classList.add('dup-flash');
+          if (!first) first = k;
+          setTimeout(function () { k.classList.remove('dup-flash'); }, 1100);
+        }
+      });
+      if (first) el.scrollLeft = Math.max(0, first.offsetLeft - 24);
+    });
+    wrap.appendChild(chip);
+  });
 }
 function applyRollTransform(handEl, animate) {
   applyFanHand(handEl);
