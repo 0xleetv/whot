@@ -2174,7 +2174,7 @@ function render(wiggleDiscard = false, bounceDraw = false) {
   const drawBtnEl = document.getElementById('drawBtn');
   if (drawBtnEl) drawBtnEl.textContent = state.pendingPenalty > 0 ? 'Pick ' + state.pendingPenalty : 'Draw';
   const me = state.players[viewSeat];
-  const myStars = (state.wins && state.wins[viewSeat]) ? ' ' + '★'.repeat(state.wins[viewSeat]) : '';
+  const myStars = (state.wins && state.wins[viewSeat]) ? ' <span style="color:#fbbf24;letter-spacing:2px;">' + '★'.repeat(state.wins[viewSeat]) + '</span>' : '';
   document.getElementById('mySeatLabel').innerHTML = (function () { const i = getAvatarIdx(); const ch = i >= 0 ? AVATARS[i].e : (((me.name || 'Y').trim()[0] || 'Y').toUpperCase()); const bg = i >= 0 ? ' style="background:' + AVATARS[i].bg + '"' : ''; return '<span class="alias-avatar sm"' + bg + '>' + ch + '</span>' + me.name + ' (' + me.hand.length + ')' + myStars; })();
 
   const leaveBtnEl = document.getElementById('leaveRoomBtn');
