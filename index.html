@@ -2839,7 +2839,7 @@ function mqttConnect(opts, onOk, onFail, timeoutMs) {
     reconnectPeriod: 4000, keepalive: 30,
     will: opts.will || undefined
   });
-  cli.on('connect', function () { if (!opts._done) { opts._done = true; clearTimeout(to); onOk(cli); } });
+  cli.on('connect', function () { console.log('WHOTDBG mqtt connected ' + MQTT_URLS[myIdx] + ' id=' + opts.clientId); if (!opts._done) { opts._done = true; clearTimeout(to); onOk(cli); } });
   cli.on('error', function () {
     if (opts._done) return;
     opts._done = true; clearTimeout(to);
@@ -2851,10 +2851,13 @@ function mqttConnect(opts, onOk, onFail, timeoutMs) {
   return cli;
 }
 function mqttPub(topic, obj, retain) {
-  try { mqttCli.publish(topic, JSON.stringify(obj), { qos: 1, retain: !!retain }); } catch (e) {}
+  try {
+    mqttCli.publish(topic, JSON.stringify(obj), { qos: 1, retain: !!retain }, function (err) { if (err) console.log('WHOTDBG host pub err=' + String(err)); });
+  } catch (e) { console.log('WHOTDBG host pub threw ' + String(e)); }
 }
 function publishEvt(msg, toId) {
   if (toId) msg = Object.assign({ to: toId }, msg);
+  console.log('WHOTDBG host publishEvt type=' + msg.type + ' to=' + (msg.to || '-') + ' room=' + roomCode);
   mqttPub(MQTT_PREFIX + roomCode + '/evt', msg, false);
 }
 function genCode() {
@@ -2869,6 +2872,7 @@ function teardownMqtt() {
   if (joinGuardTimer) { clearTimeout(joinGuardTimer); joinGuardTimer = null; }
 }
 function onHostAction(m) {
+  console.log('WHOTDBG host action type=' + (m && m.type) + ' from=' + (m && m.from));
   if (!m || !m.type) return;
   if (m.type === 'preview') {
     const sl = (typeof roomDeadline === 'number' && roomDeadline > 0) ? Math.max(0, Math.round((roomDeadline - Date.now()) / 1000)) : 0;
@@ -2961,12 +2965,13 @@ function joinOnlineRoom() {
       const evtTopic = MQTT_PREFIX + code + '/evt';
       const stTopic = MQTT_PREFIX + code + '/state';
       const setup = function () {
-        try { cli.subscribe([evtTopic, stTopic, actTopic], { qos: 1 }); } catch (e) {}
-        cli.publish(actTopic, JSON.stringify({ type: 'join', from: myJoinId, name: myName }), { qos: 1 });
+        try { cli.subscribe([evtTopic, stTopic, actTopic], { qos: 1 }, function (err) { console.log('WHOTDBG joiner sub err=', err ? String(err) : 'none'); }); } catch (e) { console.log('WHOTDBG joiner sub threw', String(e)); }
+        cli.publish(actTopic, JSON.stringify({ type: 'join', from: myJoinId, name: myName }), { qos: 1 }, function (err) { console.log('WHOTDBG joiner pub err=', err ? String(err) : 'none'); });
       };
       cli.on('message', function (topic, payload) {
+        console.log('WHOTDBG joiner msg topic=' + topic + ' plen=' + (payload ? payload.length : -1));
         const m = safeParse(payload.toString());
-        if (!m) return;
+        if (!m) { console.log('WHOTDBG joiner parse fail'); return; }
         if (topic === stTopic) {
           if (m.type === 'state') {
             if (!joinedSeat) { setJoinCard('<span style="color:#fbbf24;">The game already started. Ask the host for a fresh room.</span>'); return; }
