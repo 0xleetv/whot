@@ -147,7 +147,7 @@
   /* Menu */
   #menuScreen {
     align-items: stretch;
-    justify-content: flex-start;
+    justify-content: safe center;
     overflow: hidden;
     padding: max(10px, env(safe-area-inset-top)) 14px 12px;
   }
@@ -449,7 +449,16 @@
   }
 
   #factBanner.show { display: block; animation: bannerPop 0.3s ease; }
-  @media (max-height: 600px) { #factBanner { display: none !important; } }
+  @media (max-height: 660px) { #factBanner { display: none !important; } }
+
+  @media (max-height: 680px) {
+    #gameScreen { padding: 4px 10px 6px; gap: 3px; }
+    .seat { padding: 4px 7px; }
+    .status-pill { padding: 4px 12px; }
+    .table-center { gap: 5px; }
+    .dup-chips { padding: 3px 10px 2px; }
+    .hand-scroll { padding: 10px 10px 6px; }
+  }
 
   @keyframes bannerPop { from { opacity: 0; transform: translateY(6px); } }
 
@@ -539,6 +548,9 @@
 
   .status-pill {
     margin: 0 auto;
+    flex-shrink: 0;
+    position: relative;
+    z-index: 40;
     padding: 6px 14px;
     border-radius: 999px;
     font-size: 13px;
