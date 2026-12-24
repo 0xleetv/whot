@@ -669,10 +669,17 @@
   .hand-scroll.roll-mode + .roll-hint { display: block; }
 
   .hand-card {
+    position: relative;
     margin-left: -18px;
     transform-origin: center bottom;
     transition: transform 0.3s ease, opacity 0.3s ease;
   }
+
+  .ci { position: absolute; inset: 0; border-radius: inherit; backface-visibility: hidden; }
+  .ci.flip-in { animation: flipIn 0.32s ease both; }
+  @keyframes flipIn { from { transform: rotateY(-85deg); opacity: 0.35; } }
+  .cback { position: absolute; inset: 0; background: linear-gradient(145deg, #7f1d1d, #b91c1c); border-radius: inherit; display: flex; align-items: center; justify-content: center; box-shadow: inherit; }
+  .cback i { font-style: italic; font-weight: 800; color: rgba(255,255,255,0.92); font-size: 20px; letter-spacing: 0.1em; }
   .hand-scroll.roll-drag .hand-card { transition: none !important; }
 
   .hand-card:first-child { margin-left: 0; }
@@ -1458,6 +1465,46 @@ function ensureDrawPile() {
   }
 }
 let flySeq = 0;
+function schedulePenaltyPick(seat, n, done) {
+  const stash = [];
+  const step = 180;
+  for (let i = 0; i < n; i++) {
+    setTimeout(function () {
+      if (!state || state.winner !== null) return;
+      ensureDrawPile();
+      if (state.draw.length === 0) return;
+      const c = state.draw.pop();
+      stash.push(c);
+      state.seq++;
+      render();
+      const deckEl = document.getElementById('drawPile');
+      let toEl;
+      if (seat === mySeat) toEl = document.getElementById('handContainer');
+      else {
+        const order = state.players.map(function (q, j) { return j; }).filter(function (j) { return j !== mySeat; });
+        const oi = order.indexOf(seat);
+        const opps = document.getElementById('opponentsRow');
+        toEl = (opps && opps.children[oi]) ? opps.children[oi] : null;
+      }
+      flyOneDeal(deckEl, toEl);
+    }, i * step);
+    setTimeout(function () {
+      if (!state || state.winner !== null) return;
+      const c = stash.shift();
+      if (!c) return;
+      state.players[seat].hand.push(c);
+      sfx('draw');
+      render();
+    }, i * step + 400);
+  }
+  const total = n * step + 460 + 220;
+  busyUntil = Math.max(busyUntil, Date.now() + total);
+  setTimeout(function () {
+    if (!state || state.winner !== null) return;
+    if (done) done();
+  }, total);
+}
+
 function drawCards(playerIdx, count) {
   const drawn = [];
   for (let i = 0; i < count; i++) {
@@ -1570,6 +1617,8 @@ function setRoomSize(n, btn) {
 
 
 let dealUntil = 0;
+let busyUntil = 0;
+function actionLocked() { return (dealUntil > Date.now()) || (busyUntil > Date.now()); }
 let justDealt = false;
 function flyOneDeal(fromEl, toEl) {
   if (!fromEl || !toEl) return;
@@ -1780,7 +1829,8 @@ function sayCallout(text) {
     const u = new SpeechSynthesisUtterance(text);
     u.rate = 1.05; u.volume = 1;
     const vs = speechSynthesis.getVoices();
-    const v = vs.find(v => /en[-_]/i.test(v.lang)) || vs.find(v => /^en/i.test(v.lang));
+    const v = vs.find(x => /^en/i.test(x.lang) && /nigeria|\bng\b/i.test(x.lang + ' ' + (x.name || ''))) ||
+      vs.find(x => /^en/i.test(x.lang)) || null;
     if (v) u.voice = v;
     speechSynthesis.speak(u);
   } catch (e) {}
@@ -1864,39 +1914,60 @@ function finishPlay(seat, card, chosenSuit, leadMsg) {
     msg += ` Advance! ${player.name} keeps playing, anything goes, run as many as you like.`;
   } else if (card.num === 2) {
     const victim = nextSeat(seat, 1);
-    state.pendingPenalty = (state.pendingPenalty || 0) + 2 * (state.lastMultiCount || 1);
-    state.penaltyNum = 2;
-    state.lastDraws = state.lastDraws || [];
-    state.lastDraws.push({ seat: victim, n: state.pendingPenalty, k: ++flySeq });
-    advance = 1;
+    const n = 2 * (state.lastMultiCount || 1);
+    advance = 0;
     sfx('special'); sayCallout('Pick two');
-    msg += ` ${state.players[victim].name} picks ${state.pendingPenalty}!`;
+    msg += ` ${state.players[victim].name} picks ${n}!`;
+    schedulePenaltyPick(victim, n, function () {
+      state.turn = nextSeat(victim, 1);
+      state.seq++;
+      afterStateChange(true);
+    });
   } else if (card.num === 5) {
     const victim = nextSeat(seat, 1);
-    state.pendingPenalty = (state.pendingPenalty || 0) + 3 * (state.lastMultiCount || 1);
-    state.penaltyNum = 5;
-    state.lastDraws = state.lastDraws || [];
-    state.lastDraws.push({ seat: victim, n: state.pendingPenalty, k: ++flySeq });
-    advance = 1;
+    const n = 3 * (state.lastMultiCount || 1);
+    advance = 0;
     sfx('special'); sayCallout('Pick three');
-    msg += ` ${state.players[victim].name} picks ${state.pendingPenalty}!`;
+    msg += ` ${state.players[victim].name} picks ${n}!`;
+    schedulePenaltyPick(victim, n, function () {
+      state.turn = nextSeat(victim, 1);
+      state.seq++;
+      afterStateChange(true);
+    });
   } else if (card.num === 8) {
     const victim = nextSeat(seat, 1);
     advance = 2;
     sfx('special'); sayCallout('All done');
     msg += ` ${state.players[victim].name} is skipped!`;
   } else if (card.num === 14) {
-    advance = 1;
-    state.players.forEach((p, i) => { if (i !== seat && !p.out) drawCards(i, 1); });
+    advance = 0;
+    const nSeats = state.players.length;
+    const others = [];
+    for (let k = 1; k <= nSeats; k++) {
+      const s = nextSeat(seat, k);
+      if (s === seat) break;
+      if (!state.players[s].out) others.push(s);
+    }
     const f = randomFact();
     state.lastFact = f;
     showFactBanner(f);
     sfx('special'); sayCallout('General market');
-    msg += ` General market! Everyone else picks 1.`;
+    msg += ` General market!`;
+    let cursor = 0;
+    const share = function () {
+      if (cursor >= others.length) {
+        state.seq++;
+        afterStateChange(true);
+        return;
+      }
+      const s = others[cursor++];
+      schedulePenaltyPick(s, 1, share);
+    };
+    share();
   } else if (card.suit === 'whot') {
     const nextSuit = SUITS.includes(chosenSuit) ? chosenSuit : 'circle';
     state.requestedSuit = nextSuit;
-    sfx('special');
+    sfx('special'); sayCallout('I need ' + nextSuit);
     msg += ` Called ${nextSuit.toUpperCase()}!`;
   } else {
     sfx('play');
@@ -1957,6 +2028,7 @@ function applyPlayMultiCard(seat, cardIds, chosenSuit, saidLast) {
 
 function applyDrawCard(seat) {
   if (!state || state.winner !== null || state.turn !== seat) return;
+  if (actionLocked()) return;
   const player = state.players[seat];
   state.freeAfterOne = null;
   if (state.pendingPenalty > 0) {
@@ -2084,6 +2156,7 @@ function onDrawClick() {
 }
 
 function dispatchPlay(seat, cardId, chosenSuit, saidLast) {
+  if (actionLocked()) return;
   if (mode === 'online' && !isHost) {
     sendToHost({ type: 'action', action: 'play', seat, cardId, chosenSuit, saidLast });
   } else {
@@ -2100,7 +2173,7 @@ function maybeScheduleBot() {
     if (!cur.isBot) return;
     const thinkingName = state.players[state.turn].name;
     const pill = document.getElementById('statusPill');
-    pill.textContent = thinkingName.replace(' (Bot)', '') + "'s turn";
+    if (!actionLocked()) pill.textContent = thinkingName.replace(' (Bot)', '') + "'s turn";
     setTimeout(function () {
       if (!state || state.winner !== null) return;
       if (!state.players[state.turn] || !state.players[state.turn].isBot) return;
@@ -2108,8 +2181,12 @@ function maybeScheduleBot() {
         pill.textContent = thinkingName.replace(' (Bot)', '') + ' is thinking...';
       }
     }, 900);
-    const dealRemain = Math.max(0, dealUntil - Date.now());
-    botTimer = setTimeout(() => runBotTurn(state.turn), dealRemain + 1200 + Math.floor(Math.random() * 1700));
+    const lockRemain = Math.max(0, Math.max(dealUntil, busyUntil) - Date.now());
+    botTimer = setTimeout(() => {
+      const rem = Math.max(0, Math.max(dealUntil, busyUntil) - Date.now());
+      if (rem > 0) { botTimer = setTimeout(() => runBotTurn(state.turn), rem + 400); return; }
+      runBotTurn(state.turn);
+    }, lockRemain + 1200 + Math.floor(Math.random() * 1700));
   }
 }
 
@@ -2234,7 +2311,7 @@ function render(wiggleDiscard = false, bounceDraw = false) {
 
   const leaveBtnEl = document.getElementById('leaveRoomBtn');
   if (leaveBtnEl) leaveBtnEl.style.display = mode === 'online' ? '' : 'none';
-  const myTurnNow = state.turn === viewSeat && !me.isBot && state.winner === null;
+  const myTurnNow = state.turn === viewSeat && !me.isBot && state.winner === null && !actionLocked();
   const lastBtn = document.getElementById('lastCardBtn');
   lastBtn.classList.toggle('armed', lastCardPressedForTurn);
   lastBtn.classList.toggle('urgent', myTurnNow && me.hand.length === 1 && !lastCardPressedForTurn);
@@ -2248,14 +2325,29 @@ function render(wiggleDiscard = false, bounceDraw = false) {
   handEl.innerHTML = '';
   let forcedEl = null;
   const reveal = justDealt && !dealing;
-  if (reveal) justDealt = false;
+  if (reveal) {
+    justDealt = false;
+    busyUntil = Math.max(busyUntil, Date.now() + 350 + me.hand.length * 70 + 450);
+  }
   (dealing ? [] : me.hand).forEach((c, idx) => {
     const canPlay = myTurnNow && isPlayable(c, top, state.requestedSuit) &&
       (state.drawnPlayableCardId === null || c.id === state.drawnPlayableCardId);
     const wrap = document.createElement('div');
     wrap.innerHTML = cardHTML(c, `hand-card ${reveal ? 'anim-deal' : ''} ${canPlay ? 'playable' : 'unplayable'}`);
     const cardEl = wrap.firstElementChild;
-    cardEl.style.animationDelay = reveal ? `${Math.min(idx * 30, 180)}ms` : '';
+    if (reveal) {
+      const faceHTML = cardEl.innerHTML;
+      cardEl.classList.remove('anim-deal');
+      cardEl.innerHTML = '<div class="ci"><div class="cback"><i>WHOT</i></div></div>';
+      setTimeout(function () {
+        if (!cardEl.parentNode) return;
+        const ci = cardEl.querySelector('.ci');
+        if (!ci) return;
+        ci.innerHTML = faceHTML;
+        ci.classList.add('flip-in');
+      }, 350 + idx * 70);
+    }
+    cardEl.style.animationDelay = '';
     cardEl.style.zIndex = idx;
     cardEl.onclick = () => onCardClick(c.id);
     if (c.id === state.drawnPlayableCardId) forcedEl = cardEl;
@@ -2656,6 +2748,7 @@ function renderTimerFill(leftMs) {
   wrap.classList.toggle('urgent', frac < 0.25);
 }
 function tickTurnTimer() {
+  if (actionLocked()) { turnDeadline = Math.max(turnDeadline, Math.max(dealUntil, busyUntil) + 1500); renderTimerFill(turnDeadline - Date.now()); return; }
   const left = turnDeadline - Date.now();
   if (left <= 0) {
     stopTurnTimer();
@@ -2708,7 +2801,7 @@ updateWinsUI();
   <div class="modal glass" style="text-align:left;max-height:82vh;overflow-y:auto;">
     <h2 style="margin:0 0 10px;font-size:22px;">How to play</h2>
     <p style="color:var(--muted);font-size:13px;margin:0 0 8px;"><strong style="color:#e2e8f0;">The goal:</strong> empty your hand first. Match the card on top of the pile, or throw a Whot! 20 and call any card you like.</p>
-    <p style="color:var(--muted);font-size:13px;margin:0 0 8px;"><strong style="color:#e2e8f0;">Special cards:</strong> 1 holds the next player, 2 makes them pick 2, 5 makes them pick 3, 8 skips the next player, 14 is general market: everyone else picks a card and you play again, 20 is the Whot! wild. A hold plays again and anything can follow it. Pick twos and threes stack: the next player drops more of the same number to pass them on, or picks the full count.</p>
+    <p style="color:var(--muted);font-size:13px;margin:0 0 8px;"><strong style="color:#e2e8f0;">Special cards:</strong> 1 is advance: you keep playing and anything can follow it. 2 makes the next player pick two and 5 makes them pick three: the cards fly from the market into their hand on their own, then play moves on. 8 skips the next player. 14 is general market: everyone else picks one card, then you play again. 20 is the Whot! wild: you call the shape.</p>
     <p style="color:var(--muted);font-size:13px;margin:0 0 8px;"><strong style="color:#e2e8f0;">Pass and play:</strong> everyone shares one phone. After each turn the game announces who is next; pass the phone to that player and tap Ready. Their cards stay hidden until they tap.</p>
     <p style="color:var(--muted);font-size:13px;margin:0 0 8px;"><strong style="color:#e2e8f0;">Online room:</strong> one player taps Create room and gets a 4-letter code. Everyone else opens this same link on their own phone, taps Online Room, types the code and taps Join. The host starts the game once everyone is in the lobby.</p>
     <p style="color:var(--muted);font-size:13px;margin:0 0 12px;"><strong style="color:#e2e8f0;">Turn timer:</strong> you get 20 seconds per turn. Run out and the game draws for you and moves on, so nobody stalls.</p>
