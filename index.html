@@ -1657,6 +1657,7 @@ function isPlayable(card, top, requestedSuit) {
   if (state && state.pendingPenalty > 0) return card.num === state.penaltyNum;
   if (state && state.freeAfterOne != null && state.turn === state.freeAfterOne) return true;
   if (card.suit === 'whot') return true;
+  if (top.suit !== 'whot' && top.num === 1) return true;
   const targetSuit = requestedSuit || top.suit;
   if (top.suit === 'whot') return card.suit === targetSuit;
   return card.suit === targetSuit || card.num === top.num;
@@ -2372,6 +2373,7 @@ function cardReason(card) {
   const suitNames = { circle: 'circle', triangle: 'triangle', cross: 'cross', square: 'square', star: 'star' };
   const target = (top.suit === 'whot' && state.requestedSuit) ? state.requestedSuit : top.suit;
   const targetNum = (top.suit === 'whot' && state.requestedSuit) ? null : top.num;
+  if (top.suit !== 'whot' && top.num === 1) return 'Advance: throw any card';
   const want = targetNum !== null ? (targetNum + ' ' + (suitNames[target] || target)) : ('any ' + (suitNames[target] || target));
   return 'Not playable: play ' + want + ' or throw a Whot 20';
 }
@@ -2535,14 +2537,23 @@ function maybeScheduleBot() {
     }, 900);
     const lockRemain = Math.max(0, Math.max(dealUntil, busyUntil) - Date.now());
     botTimer = setTimeout(() => {
+      botTimer = null;
       const curNow = state && state.players[state.turn];
       if (!curNow || !curNow.isBot) return;
       const rem = Math.max(0, Math.max(dealUntil, busyUntil) - Date.now());
-      if (rem > 0) { botTimer = setTimeout(() => { const p = state && state.players[state.turn]; if (p && p.isBot) runBotTurn(state.turn); }, rem + 400); return; }
+      if (rem > 0) { botTimer = setTimeout(() => { botTimer = null; const p = state && state.players[state.turn]; if (p && p.isBot) runBotTurn(state.turn); }, rem + 400); return; }
       runBotTurn(state.turn);
     }, lockRemain + 1200 + Math.floor(Math.random() * 1700));
   }
 }
+setInterval(function () {
+  if (!state || state.winner !== null) return;
+  if (mode === 'online' && !isHost) return;
+  if (dealUntil > Date.now() || busyUntil > Date.now()) return;
+  const cur = state.players[state.turn];
+  if (!cur || !cur.isBot || botTimer) return;
+  maybeScheduleBot();
+}, 3000);
 
 function runBotTurn(seat) {
   const bot = state.players[seat];
