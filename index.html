@@ -2743,18 +2743,24 @@ function previewRoomCode() {
     setJoinCard('<span style="color:#93c5fd;">Looking for room ' + code + '...</span>');
     loadPeerJS(() => {
       previewPeer = new Peer();
-      const conn = previewPeer.connect('whot0x-' + code);
-      conn.on('open', () => { previewConn = conn; conn.send({ type: 'preview' }); });
+      let pTimedOut = false;
+      const pGuard = setTimeout(function () {
+        if (!previewConn) { pTimedOut = true; setJoinCard('<span style="color:#fbbf24;">Still can\'t reach the room. Check the code, or ask the host for a fresh one.</span>'); dropPreview(); }
+      }, 9000);
+      previewPeer.on('open', () => {
+        if (pTimedOut) return;
+        const conn = previewPeer.connect('whot0x-' + code);
+        conn.on('open', () => { clearTimeout(pGuard); previewConn = conn; conn.send({ type: 'preview' }); });
       conn.on('data', data => handleClientMessage(data));
-      conn.on('close', () => {
-        const st = document.getElementById('onlineStatus');
-        if (st && st.textContent.indexOf('Room active') === 0) { setJoinCard('<span style="color:#fbbf24;">Room closed. Get a fresh code.</span>'); dropPreview(); }
-      });
-      previewPeer.on('error', () => {
-        const st = document.getElementById('onlineStatus');
-        if (st && (st.textContent.indexOf('Room active') === 0 || st.textContent === '')) { setJoinCard('<span style="color:#fbbf24;">Room not found. The code may have expired.</span>'); dropPreview(); }
-      });
-    });
+          conn.on('close', () => {
+            const st = document.getElementById('onlineStatus');
+            if (st && st.textContent.indexOf('Room active') === 0) { clearTimeout(pGuard); setJoinCard('<span style="color:#fbbf24;">Room closed. Get a fresh code.</span>'); dropPreview(); }
+          });
+          previewPeer.on('error', () => {
+            const st = document.getElementById('onlineStatus');
+            if (st && (st.textContent.indexOf('Room active') === 0 || st.textContent === '')) { clearTimeout(pGuard); setJoinCard('<span style="color:#fbbf24;">Room not found. The code may have expired.</span>'); dropPreview(); }
+          });
+        });
   }, 600);
 }
 function setJoinCard(html) {
