@@ -1836,7 +1836,7 @@ function sayCallout(text) {
   try {
     if (!('speechSynthesis' in window)) return;
     if (calloutQueue.length && calloutQueue[calloutQueue.length - 1] === text) return;
-    if (calloutQueue.length >= 3) calloutQueue.shift();
+    if (calloutQueue.length >= 2) calloutQueue.shift();
     calloutQueue.push(text);
     pumpCallouts();
   } catch (e) {}
@@ -1849,26 +1849,43 @@ function pumpCallouts() {
   pumpScheduled = true;
   setTimeout(function () {
     pumpScheduled = false;
-    try {
-      const u = new SpeechSynthesisUtterance(next);
-      u.rate = 1.05; u.volume = 1;
-      const vs = speechSynthesis.getVoices();
-      const v = vs.find(x => /^en/i.test(x.lang) && /nigeria|\bng\b/i.test(x.lang + ' ' + (x.name || ''))) ||
-        vs.find(x => /^en/i.test(x.lang)) || null;
-      if (v) u.voice = v;
-      const done = function () {
-        if (!calloutSpeaking) return;
-        calloutSpeaking = false;
-        clearTimeout(pumpGuard);
-        setTimeout(pumpCallouts, 180);
-      };
-      u.onend = done;
-      u.onerror = done;
-      pumpGuard = setTimeout(function () {
-        if (calloutSpeaking) { calloutSpeaking = false; pumpCallouts(); }
-      }, 1600 + next.length * 90);
-      speechSynthesis.speak(u);
-    } catch (e) { calloutSpeaking = false; pumpCallouts(); }
+    let attempt = 0;
+    const trySpeak = function () {
+      if (!calloutSpeaking) return;
+      attempt++;
+      let started = false;
+      try {
+        try { if (speechSynthesis.paused) speechSynthesis.resume(); } catch (e) {}
+        const u = new SpeechSynthesisUtterance(next);
+        u.rate = 1.05; u.volume = 1;
+        const vs = speechSynthesis.getVoices();
+        const v = vs.find(x => /^en/i.test(x.lang) && /nigeria|\bng\b/i.test(x.lang + ' ' + (x.name || ''))) ||
+          vs.find(x => /^en/i.test(x.lang)) || null;
+        if (v) u.voice = v;
+        const done = function () {
+          if (!calloutSpeaking) return;
+          calloutSpeaking = false;
+          clearTimeout(pumpGuard);
+          setTimeout(pumpCallouts, 300);
+        };
+        u.onend = done;
+        u.onerror = done;
+        u.onstart = function () { started = true; };
+        pumpGuard = setTimeout(function () {
+          if (!calloutSpeaking) return;
+          if (!started && attempt < 2) {
+            try { speechSynthesis.cancel(); } catch (e) {}
+            setTimeout(trySpeak, 120);
+            return;
+          }
+          calloutSpeaking = false;
+          pumpCallouts();
+        }, 1600 + next.length * 90);
+        speechSynthesis.speak(u);
+        try { if (speechSynthesis.paused) speechSynthesis.resume(); } catch (e) {}
+      } catch (e) { calloutSpeaking = false; pumpCallouts(); }
+    };
+    trySpeak();
   }, 60);
 }
 
