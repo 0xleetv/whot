@@ -769,10 +769,27 @@
     aspect-ratio: 78 / 114;
   }
   @media (min-width: 900px) {
-    #handWrap { width: 100%; max-width: 760px; margin: 0 auto; }
-    #gameScreen > #factBanner { order: 3; }
-    #gameScreen > .table-center { order: 4; }
-    #gameScreen > .player-area { order: 5; }
+    #gameScreen {
+      display: grid;
+      grid-template-columns: minmax(230px, 300px) 1fr;
+      grid-template-rows: auto auto minmax(0, 1fr) auto;
+      column-gap: 26px;
+      row-gap: 13px;
+    }
+    #gameScreen > .top-bar { grid-column: 1 / -1; grid-row: 1; }
+    #gameScreen > #opponentsRow { grid-column: 1; grid-row: 2 / span 2; display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; gap: 12px; }
+    #gameScreen > #opponentsRow .seat { flex: 0 0 auto; max-width: none; width: 100%; padding: 12px 14px; }
+    #gameScreen > #opponentsRow .seat-name { font-size: 15px; }
+    #gameScreen > #opponentsRow .mini-back { width: 15px; height: 21px; font-size: 6.5px; }
+    #gameScreen > #statusPill { grid-column: 2; grid-row: 2; justify-self: center; }
+    #gameScreen > .table-center { grid-column: 2; grid-row: 3; align-self: center; width: 100%; }
+    #gameScreen > .player-area { grid-column: 1 / -1; grid-row: 4; }
+    #gameScreen > #factBanner { display: none; }
+    #handWrap { width: 100%; max-width: 980px; margin: 0 auto; }
+    .card.pile-card { width: clamp(112px, 19vh, 152px); height: clamp(162px, 27.5vh, 220px); }
+    .pile-label { font-size: 14px; }
+    .status-pill { font-size: 15px; padding: 10px 20px; }
+    .hand-scroll { padding: 16px 14px 12px; }
   }
 
   #handWrap::before, #handWrap::after { content: ''; position: absolute; top: 10px; bottom: 10px; width: 26px; pointer-events: none; z-index: 6; }
@@ -780,13 +797,13 @@
   #handWrap::after { right: 0; background: linear-gradient(270deg, rgba(4,8,20,0.9), rgba(4,8,20,0)); }
 
   @media (min-width: 900px) {
-    #gameScreen { padding: 22px 32px 18px; gap: 15px; }
+    #gameScreen { padding: 22px 32px 18px; gap: 13px 26px; }
     .table-center { gap: 16px; }
     .status-pill { margin: 10px auto; }
     .hand-scroll { padding: 16px 14px 12px; }
   }
 
-  @media (max-height: 680px) {
+  @media (max-height: 680px) and (max-width: 899px) {
     #gameScreen { padding: 10px 16px 10px; gap: 8px; }
     .seat { padding: 5px 9px; }
     .status-pill { padding: 6px 15px; margin: 2px auto; }
@@ -1585,6 +1602,7 @@ function closeAvatarPicker() {
   saveAlias();
 })();
 let factBannerTimer = null;
+let hostStateBeat = null;
 let botTimer = null;
 
 // Online PeerJS state
@@ -1827,6 +1845,7 @@ function fillRoomBots() {
 }
 function closeOnlineRoom(quiet) {
   stopRoomTicker();
+  if (hostStateBeat) { clearInterval(hostStateBeat); hostStateBeat = null; }
   const w = document.getElementById('onlineWaiting');
   if (w) w.style.display = 'none';
   if (mqttReady) {
@@ -1958,14 +1977,18 @@ function leaveOnlineRoom() {
 function handlePlayerLeave(leaver) {
   if (!state || !state.players[leaver] || state.players[leaver].out) return;
   const p = state.players[leaver];
-  p.hand.forEach(c => state.draw.push(c));
-  state.draw = shuffle(state.draw);
-  p.hand = [];
-  p.out = true;
-  if (state.winner === null && state.turn === leaver) {
-    state.turn = nextSeat(leaver, 1);
+  if (state.winner === null) {
+    if (!p.isBot) p.name += ' (Bot)';
+    p.isBot = true;
+    const shown = p.name.replace(' (Bot)', '');
+    state.message = `${shown} left. A bot took over their seat.`;
+    state.toast = { kind: 'playerLeft', name: shown, id: Date.now() };
+    window.__lastToastId = state.toast.id;
+    setToast(shown + ' left. A bot took over their seat.');
+  } else {
+    p.out = true;
+    state.message = `${p.name} left.`;
   }
-  state.message = `${p.name} left. Their cards went back to the market.`;
   broadcastState();
   render();
   maybeScheduleBot();
@@ -2151,7 +2174,6 @@ function finishPlay(seat, card, chosenSuit, leadMsg) {
     }
     const f = randomFact();
     state.lastFact = f;
-    showFactBanner(f);
     sfx('special'); sayCallout('General market');
     msg += ` General market!`;
     let cursor = 0;
@@ -3154,6 +3176,8 @@ function hostStartOnlineGame() {
   document.getElementById('modeBadge').textContent = `Room ${roomCode}`;
   showScreen('gameScreen');
   broadcastState();
+  if (hostStateBeat) clearInterval(hostStateBeat);
+  hostStateBeat = setInterval(function () { if (mode === 'online' && isHost && state && mqttReady) broadcastState(); }, 4000);
   render();
   const dealDur = playDealAnimation();
   dealUntil = Date.now() + dealDur;
@@ -3234,6 +3258,10 @@ function handleClientMessage(data) {
     dbgLog('STATE rev=' + inRev + ' seq=' + (data.state ? data.state.seq : '-') + ' turn=' + (data.state ? data.state.turn : '-'));
     console.log('WHOTDBG state rev=' + inRev + ' seq=' + (data.state ? data.state.seq : '-') + ' turn=' + (data.state ? data.state.turn : '-'));
     state = data.state;
+    if (data.state.toast && data.state.toast.id != null && window.__lastToastId !== data.state.toast.id) {
+      window.__lastToastId = data.state.toast.id;
+      setToast(data.state.toast.name + ' left. A bot took over their seat.');
+    }
     if (hostWatchdogTimer) { clearTimeout(hostWatchdogTimer); hostWatchdogTimer = null; }
     stopJoinCountdown();
     var wHide = document.getElementById('onlineWaiting'); if (wHide) wHide.style.display = 'none';
