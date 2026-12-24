@@ -771,7 +771,7 @@
   @media (min-width: 900px) {
     #gameScreen {
       display: grid;
-      grid-template-columns: minmax(230px, 300px) 1fr;
+      grid-template-columns: minmax(230px, 280px) minmax(0, 1fr) minmax(230px, 280px);
       grid-template-rows: auto auto minmax(0, 1fr) auto;
       column-gap: 26px;
       row-gap: 13px;
@@ -783,13 +783,27 @@
     #gameScreen > #opponentsRow .mini-back { width: 15px; height: 21px; font-size: 6.5px; }
     #gameScreen > #statusPill { grid-column: 2; grid-row: 2; justify-self: center; }
     #gameScreen > .table-center { grid-column: 2; grid-row: 3; align-self: center; width: 100%; }
-    #gameScreen > .player-area { grid-column: 1 / -1; grid-row: 4; }
-    #gameScreen > #factBanner { display: none; }
-    #handWrap { width: 100%; max-width: 980px; margin: 0 auto; }
-    .card.pile-card { width: clamp(112px, 19vh, 152px); height: clamp(162px, 27.5vh, 220px); }
+    #gameScreen > .player-area { grid-column: 1 / -1; grid-row: 4; display: grid; grid-template-columns: minmax(230px, 280px) 1fr minmax(230px, 280px); column-gap: 26px; align-items: end; }
+    #gameScreen > .player-area > .action-bar { grid-column: 3; grid-row: 1; justify-self: end; align-self: end; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+    #gameScreen > .player-area > #dupChips { grid-column: 2; grid-row: 1; justify-self: center; align-self: end; }
+    #gameScreen > .player-area > #handWrap { grid-column: 1 / -1; grid-row: 2; }
+    #gameScreen > #factBanner { display: none; grid-column: 3; grid-row: 2 / span 2; align-self: start; }
+    #gameScreen > #factBanner.show { display: block; margin: 6px 0 0; max-width: none; }
+    #handWrap { width: 100%; max-width: 1200px; margin: 0 auto; }
+    .card.pile-card { width: clamp(124px, 21vh, 168px); height: clamp(180px, 30.5vh, 244px); }
     .pile-label { font-size: 14px; }
     .status-pill { font-size: 15px; padding: 10px 20px; }
     .hand-scroll { padding: 16px 14px 12px; }
+  }
+
+  @media (min-width: 900px) {
+    #resultOverlay .modal { width: min(720px, 92vw); display: grid; grid-template-columns: 1.15fr 0.85fr; column-gap: 30px; align-items: center; text-align: left; }
+    #resultOverlay .modal > div:first-child { grid-column: 1; }
+    #resultOverlay .modal > h2 { grid-column: 1; }
+    #resultOverlay .modal > p { grid-column: 1; margin-bottom: 10px; }
+    #resultOverlay .modal > .fact-card { grid-column: 2; grid-row: 1 / span 4; align-self: center; margin: 0; }
+    #resultOverlay .modal > .mode-stack { grid-column: 1; }
+    #resultOverlay .modal > .back-hub { grid-column: 1; }
   }
 
   #handWrap::before, #handWrap::after { content: ''; position: absolute; top: 10px; bottom: 10px; width: 26px; pointer-events: none; z-index: 6; }
