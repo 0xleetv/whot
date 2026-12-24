@@ -2965,7 +2965,7 @@ function joinOnlineRoom() {
       const evtTopic = MQTT_PREFIX + code + '/evt';
       const stTopic = MQTT_PREFIX + code + '/state';
       const setup = function () {
-        try { cli.subscribe([evtTopic, stTopic, actTopic], { qos: 1 }, function (err) { console.log('WHOTDBG joiner sub err=', err ? String(err) : 'none'); }); } catch (e) { console.log('WHOTDBG joiner sub threw', String(e)); }
+        [evtTopic, stTopic, actTopic].forEach(function (t) { try { cli.subscribe(t, { qos: 1 }, function (err) { if (err) console.log('WHOTDBG joiner sub err ' + t + '=' + String(err)); }); } catch (e) { console.log('WHOTDBG joiner sub threw ' + t + ' ' + String(e)); } });
         cli.publish(actTopic, JSON.stringify({ type: 'join', from: myJoinId, name: myName }), { qos: 1 }, function (err) { console.log('WHOTDBG joiner pub err=', err ? String(err) : 'none'); });
       };
       cli.on('message', function (topic, payload) {
