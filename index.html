@@ -2738,6 +2738,16 @@ function openHelp() { document.getElementById('helpOverlay').classList.add('acti
 function closeHelp() { document.getElementById('helpOverlay').classList.remove('active'); }
 
 updateWinsUI();
+
+(function () {
+  try {
+    const auto = new URLSearchParams(location.search).get('auto');
+    if (!auto) return;
+    const map = { solo: startSolo, solo1: startSolo1, pass: startPassAndPlay, online: startOnline };
+    const fn = map[auto];
+    if (fn) setTimeout(function () { try { fn(); } catch (e) {} }, 400);
+  } catch (e) {}
+})();
 </script>
 <!-- HELP / HOW TO JOIN OVERLAY -->
 <div id="helpOverlay" class="overlay">
