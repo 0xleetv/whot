@@ -1569,8 +1569,8 @@ function createInitialState(playersConfig, dealerSeat) {
     drawnPlayableCardId: null,
     message: houseGeneral
       ? (dealerIsHouse
-        ? 'General market! Everyone picks 1. ' + (players[startSeat].name === 'You' ? 'Your turn' : players[startSeat].name.replace(' (Bot)', '') + "'s turn")
-        : players[startSeat].name.replace(' (Bot)', '') + ' shares: 14! Everyone else picks 1. ' + (players[startSeat].name === 'You' ? 'Your turn' : players[startSeat].name.replace(' (Bot)', '') + "'s turn"))
+        ? 'General market! ' + (players[startSeat].name === 'You' ? 'Your turn' : players[startSeat].name.replace(' (Bot)', '') + "'s turn")
+        : players[startSeat].name.replace(' (Bot)', '') + ' shares: 14! ' + (players[startSeat].name === 'You' ? 'Your turn' : players[startSeat].name.replace(' (Bot)', '') + "'s turn"))
       : (players[startSeat].name === 'You' ? 'Your turn' : players[startSeat].name + "'s turn"),
     winner: null,
     lastFact: null,
@@ -1817,7 +1817,7 @@ function applyPlayCard(seat, cardId, chosenSuit, saidLast) {
   state.drawnPlayableCardId = null;
   state.requestedSuit = null;
 
-  if (player.hand.length === 0) {
+  if (player.hand.length === 0 && card.num !== 14) {
     state.winner = seat;
     state.wins[seat] = (state.wins[seat] || 0) + 1;
     state.message = `${player.name} wins the round!`;
@@ -1895,6 +1895,19 @@ function finishPlay(seat, card, chosenSuit, leadMsg) {
     let cursor = 0;
     const share = function () {
       if (cursor >= others.length) {
+        const p14 = state.players[seat];
+        if (p14.hand.length === 0) {
+          state.winner = seat;
+          state.wins[seat] = (state.wins[seat] || 0) + 1;
+          state.message = `${p14.name} wins the round!`;
+          state.lastFact = randomFact();
+          state.seq++;
+          if (((mode === 'solo' || mode === 'solo1') && seat === 0) || (mode === 'online' && seat === mySeat) || (mode === 'pass' && !p14.isBot)) {
+            addWin();
+          }
+          afterStateChange();
+          return;
+        }
         state.seq++;
         afterStateChange(true);
         return;
