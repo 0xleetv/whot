@@ -2721,7 +2721,7 @@ function render(wiggleDiscard = false, bounceDraw = false) {
       cardEl.classList.add('multi-picked');
       const badge = document.createElement('span');
       badge.className = 'multi-badge';
-      badge.textContent = String(multiPick.indexOf(c.id) + 1);
+      badge.textContent = String(multiPick.indexOf(String(c.id)) + 1);
       cardEl.appendChild(badge);
     } else {
       cardEl.classList.remove('multi-picked');
