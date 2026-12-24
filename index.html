@@ -2438,43 +2438,66 @@ function render(wiggleDiscard = false, bounceDraw = false) {
   drawBtn.textContent = state.drawnPlayableCardId !== null ? 'Pass' : 'Draw';
 
   const handEl = document.getElementById('handContainer');
-  handEl.innerHTML = '';
   let forcedEl = null;
   const reveal = justDealt && !dealing;
   if (reveal) {
     justDealt = false;
     busyUntil = Math.max(busyUntil, Date.now() + 350 + me.hand.length * 70 + 450);
   }
-  (dealing ? [] : me.hand).forEach((c, idx) => {
+  const targetHand = dealing ? [] : me.hand;
+  const targetIds = {};
+  targetHand.forEach(function (c) { targetIds[c.id] = true; });
+  if (reveal || dealing) {
+    handEl.innerHTML = '';
+  } else {
+    Array.prototype.slice.call(handEl.children).forEach(function (el) {
+      const id = el.getAttribute('data-id');
+      if (!targetIds[id]) el.remove();
+    });
+  }
+  const existing = {};
+  if (!reveal && !dealing) {
+    Array.prototype.slice.call(handEl.children).forEach(function (el) { existing[el.getAttribute('data-id')] = el; });
+  }
+  targetHand.forEach((c, idx) => {
     const canPlay = myTurnNow && isPlayable(c, top, state.requestedSuit) &&
       (state.drawnPlayableCardId === null || c.id === state.drawnPlayableCardId);
-    const wrap = document.createElement('div');
-    wrap.innerHTML = cardHTML(c, `hand-card ${reveal ? 'anim-deal' : ''} ${canPlay ? 'playable' : 'unplayable'}`);
-    const cardEl = wrap.firstElementChild;
-    if (reveal) {
-      const faceHTML = cardEl.innerHTML;
-      cardEl.classList.remove('anim-deal');
-      cardEl.innerHTML = '<div class="ci"><div class="cback"><i>WHOT</i></div></div>';
-      setTimeout(function () {
-        if (!cardEl.parentNode) return;
-        const ci = cardEl.querySelector('.ci');
-        if (!ci) return;
-        ci.innerHTML = faceHTML;
-        ci.classList.add('flip-in');
-      }, 350 + idx * 70);
+    let cardEl = existing[c.id] || null;
+    if (!cardEl) {
+      const wrap = document.createElement('div');
+      wrap.innerHTML = cardHTML(c, `hand-card ${reveal ? 'anim-deal' : ''} ${canPlay ? 'playable' : 'unplayable'}`);
+      cardEl = wrap.firstElementChild;
+      if (reveal) {
+        const faceHTML = cardEl.innerHTML;
+        cardEl.classList.remove('anim-deal');
+        cardEl.innerHTML = '<div class="ci"><div class="cback"><i>WHOT</i></div></div>';
+        setTimeout(function () {
+          if (!cardEl.parentNode) return;
+          const ci = cardEl.querySelector('.ci');
+          if (!ci) return;
+          ci.innerHTML = faceHTML;
+          ci.classList.add('flip-in');
+        }, 350 + idx * 70);
+      }
+      cardEl.style.animationDelay = '';
+      handEl.appendChild(cardEl);
     }
-    cardEl.style.animationDelay = '';
+    cardEl.classList.toggle('playable', canPlay);
+    cardEl.classList.toggle('unplayable', !canPlay);
     cardEl.style.zIndex = idx;
+    const oldBadge = cardEl.querySelector('.multi-badge');
+    if (oldBadge) oldBadge.remove();
     if (multiMode && multiPick.indexOf(c.id) !== -1) {
       cardEl.classList.add('multi-picked');
       const badge = document.createElement('span');
       badge.className = 'multi-badge';
       badge.textContent = String(multiPick.indexOf(c.id) + 1);
       cardEl.appendChild(badge);
+    } else {
+      cardEl.classList.remove('multi-picked');
     }
     cardEl.onclick = () => onCardClick(c.id);
     if (c.id === state.drawnPlayableCardId) forcedEl = cardEl;
-    handEl.appendChild(cardEl);
   });
   reconcileRollHand(handEl, forcedEl);
 
@@ -2781,16 +2804,18 @@ function beltWrap(handEl) {
   const pitch = kids[1].offsetLeft - kids[0].offsetLeft;
   if (!(pitch > 0)) return;
   const max = handEl.scrollWidth - handEl.clientWidth;
-  if (max <= 0) return;
+  if (max < pitch * 2) return;
   let guard = 0;
-  while (handEl.scrollLeft > max - pitch && guard++ < n + 4) {
+  while (handEl.scrollLeft > max - pitch && handEl.scrollLeft <= max && guard++ < n + 4) {
     handEl.appendChild(kids[0]);
     handEl.scrollLeft -= pitch;
+    if (handEl.scrollLeft < 0) handEl.scrollLeft = 0;
   }
   guard = 0;
   while (handEl.scrollLeft < pitch && handEl.scrollLeft >= 0 && guard++ < n + 4) {
     handEl.insertBefore(kids[kids.length - 1], kids[0]);
     handEl.scrollLeft += pitch;
+    if (handEl.scrollLeft > max) handEl.scrollLeft = max;
   }
 }
 (function bindRollSwipes() {
