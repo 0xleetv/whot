@@ -2032,7 +2032,15 @@ function maybeScheduleBot() {
     const cur = state.players[state.turn];
     if (!cur.isBot) return;
     const thinkingName = state.players[state.turn].name;
-    document.getElementById('statusPill').textContent = thinkingName.replace(' (Bot)', '') + "'s turn";
+    const pill = document.getElementById('statusPill');
+    pill.textContent = thinkingName.replace(' (Bot)', '') + "'s turn";
+    setTimeout(function () {
+      if (!state || state.winner !== null) return;
+      if (!state.players[state.turn] || !state.players[state.turn].isBot) return;
+      if (pill.textContent === thinkingName.replace(' (Bot)', '') + "'s turn") {
+        pill.textContent = thinkingName.replace(' (Bot)', '') + ' is thinking...';
+      }
+    }, 900);
     botTimer = setTimeout(() => runBotTurn(state.turn), 1200 + Math.floor(Math.random() * 1700));
   }
 }
@@ -2430,8 +2438,8 @@ function applyFanHand(handEl) {
   const kids = Array.prototype.slice.call(handEl.children);
   const n = kids.length;
   if (n === 0) return;
-  const phi = n > 1 ? Math.min(4.2, 96 / (n - 1)) : 0;
-  const pivotDrop = 96;
+  const phi = n > 1 ? Math.min(6.5, 140 / (n - 1)) : 0;
+  const pivotDrop = 160;
   const h0 = kids[0].offsetHeight || 124;
   const oy = Math.round(100 * (1 + pivotDrop / h0));
   const center = (n - 1) / 2;
@@ -2561,11 +2569,12 @@ function maybeFlyDraw() {
       f.style.top = (from.top + from.height / 2 - 42) + 'px';
       document.body.appendChild(f);
       requestAnimationFrame(function () {
-        f.style.transform = 'translate(' + dx + 'px, ' + dy + 'px) rotate(' + (Math.random() * 40 - 20) + 'deg) scale(0.55)';
-        f.style.opacity = '0.12';
+        f.style.transition = 'transform 0.85s cubic-bezier(.25,.55,.3,1), opacity 0.85s ease-out';
+        f.style.transform = 'translate(' + dx + 'px, ' + dy + 'px) rotate(' + (Math.random() * 50 - 25) + 'deg) scale(0.72)';
+        f.style.opacity = '0.38';
       });
-      setTimeout(function () { f.remove(); }, 640);
-    }, k * 140 + qi * 520);
+      setTimeout(function () { f.remove(); }, 880);
+    }, k * 170 + qi * 520);
   }
   });
 }
