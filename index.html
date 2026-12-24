@@ -1850,6 +1850,7 @@ function pumpCallouts() {
   setTimeout(function () {
     pumpScheduled = false;
     let attempt = 0;
+    // breathing space: let the game settle before a line starts so every line comes out whole
     const trySpeak = function () {
       if (!calloutSpeaking) return;
       attempt++;
@@ -1886,7 +1887,7 @@ function pumpCallouts() {
       } catch (e) { calloutSpeaking = false; pumpCallouts(); }
     };
     trySpeak();
-  }, 60);
+  }, 260);
 }
 
 function toggleSound() {
