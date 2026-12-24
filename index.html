@@ -3163,6 +3163,7 @@ function reconcileRollHand(handEl, forcedEl) {
 }
 function beltWrap(handEl) {
   if (!handEl || handEl.dataset.belt !== '2') return;
+  if (handEl.classList.contains('dragging')) return;
   const half = Math.round(handEl.scrollWidth / 2);
   if (half <= 0) return;
   if (handEl.scrollLeft >= half) handEl.scrollLeft -= half;
@@ -3194,28 +3195,31 @@ function syncBelt(handEl) {
   const handEl = document.getElementById('handContainer');
   if (!handEl) return;
   handEl.addEventListener('scroll', function () { beltWrap(handEl); });
-  let dragPid = null, dragStartX = 0, dragStartScroll = 0, dragActive = false;
+  let dragPid = null, dragStartX = 0, dragStartScroll = 0, dragActive = false, dragDist = 0;
   let lastMoveX = 0, lastMoveT = 0, moveVel = 0, glideRaf = null;
   function stopGlide() { if (glideRaf) { try { cancelAnimationFrame(glideRaf); } catch (e) {} glideRaf = null; } }
   handEl.addEventListener('pointerdown', e => {
-    dragActive = false; dragPid = null;
+    dragActive = false; dragPid = null; dragDist = 0;
     if (handEl.scrollWidth <= handEl.clientWidth + 1 || e.pointerType === 'touch') return;
     stopGlide();
     dragPid = e.pointerId; dragStartX = e.clientX; dragStartScroll = handEl.scrollLeft; dragActive = false;
     lastMoveX = e.clientX; lastMoveT = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now(); moveVel = 0;
   });
   handEl.addEventListener('pointerup', e => {
-    if (dragActive) return;
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
     const t = e.target;
     const el = t && t.closest ? t.closest('[data-id]') : null;
-    if (!el || !el.classList || !el.classList.contains('card')) return;
+    const isCardTap = !!(el && el.classList && el.classList.contains('card'));
+    if (typeof window.tapDbg === 'function') window.tapDbg('pointerup ' + e.pointerType + ' card=' + (isCardTap ? el.getAttribute('data-id') : 'none') + ' drag=' + dragDist + 'px' + (dragActive ? ' dragActive' : ''));
+    if (dragActive && dragDist > 10) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (!isCardTap) return;
     onCardClick(String(el.getAttribute('data-id')));
   });
   handEl.addEventListener('pointermove', e => {
     if (dragPid === null || e.pointerId !== dragPid) return;
     const dx = e.clientX - dragStartX;
-    if (!dragActive && Math.abs(dx) < 6) return;
+    dragDist = Math.abs(dx);
+    if (!dragActive && dragDist < 8) return;
     dragActive = true;
     handEl.classList.add('dragging');
     handEl.scrollLeft = dragStartScroll - dx;
@@ -3229,8 +3233,9 @@ function syncBelt(handEl) {
     if (!dragActive) return;
     dragActive = false;
     handEl.classList.remove('dragging');
+    if (e.pointerType === 'mouse') { beltWrap(handEl); return; }
     const v = -moveVel;
-    if (Math.abs(v) < 0.35) return;
+    if (Math.abs(v) < 0.35) { beltWrap(handEl); return; }
     let vel = v * 16;
     const maxS = handEl.scrollWidth - handEl.clientWidth;
     const step = function () {
@@ -3375,6 +3380,23 @@ updateWinsUI();
     window.addEventListener('resize', fitScreen);
     window.addEventListener('orientationchange', fitScreen);
     fitScreen();
+  })();
+  (function bindTapDebug() {
+    try {
+      if (location.search.indexOf('debug=1') === -1) return;
+      var el = document.createElement('div');
+      el.id = 'tapDebug';
+      el.style.cssText = 'position:fixed;left:6px;bottom:64px;z-index:9999;background:rgba(0,0,0,.78);color:#7dd3fc;font:11px/1.4 monospace;padding:5px 8px;border-radius:8px;max-width:92vw;pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+      document.body.appendChild(el);
+      window.tapDbg = function (s) { el.textContent = 'TAP ' + s; };
+      ['pointerdown', 'pointerup', 'click'].forEach(function (t) {
+        document.addEventListener(t, function (e) {
+          var card = e.target && e.target.closest ? e.target.closest('[data-id]') : null;
+          var what = card ? card.getAttribute('data-id') : ((e.target && e.target.tagName) || '?');
+          window.tapDbg(t + ' ' + (e.pointerType || '') + ' -> ' + what);
+        }, true);
+      });
+    } catch (e) {}
   })();
 </script>
 </body>
