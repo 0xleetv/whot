@@ -2743,7 +2743,7 @@ updateWinsUI();
   try {
     const auto = new URLSearchParams(location.search).get('auto');
     if (!auto) return;
-    const map = { solo: startSolo, solo1: startSolo1, pass: startPassAndPlay, online: startOnline };
+    const map = { solo: startSolo, solo1: startSolo1, pass: startPassAndPlay };
     const fn = map[auto];
     if (fn) setTimeout(function () { try { fn(); } catch (e) {} }, 400);
   } catch (e) {}
