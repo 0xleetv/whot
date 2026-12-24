@@ -2108,14 +2108,14 @@ function resumeGame() {
 }
 
 function applyPlayCard(seat, cardId, chosenSuit, saidLast) {
-  if (!state || state.winner !== null || state.turn !== seat) return;
+  if (!state || state.winner !== null || state.turn !== seat) { console.log('WHOTDBG playRejected seat=' + seat + ' turn=' + (state ? state.turn : '-') + ' winner=' + (state ? state.winner : '-')); return; }
   const player = state.players[seat];
   const idx = player.hand.findIndex(c => c.id === cardId);
-  if (idx === -1) return;
+  if (idx === -1) { console.log('WHOTDBG playRejected noCard ' + cardId); return; }
   const card = player.hand[idx];
   const top = topDiscard();
-  if (!isPlayable(card, top, state.requestedSuit)) return;
-  if (state.drawnPlayableCardId !== null && card.id !== state.drawnPlayableCardId) return;
+  if (!isPlayable(card, top, state.requestedSuit)) { console.log('WHOTDBG playRejected unplayable ' + cardReason(card)); return; }
+  if (state.drawnPlayableCardId !== null && card.id !== state.drawnPlayableCardId) { console.log('WHOTDBG playRejected drawnFirst'); return; }
 
   player.hand.splice(idx, 1);
   state.discard.push(card);
@@ -2285,7 +2285,7 @@ function applyPlayMultiCard(seat, cardIds, chosenSuit, saidLast) {
 }
 
 function applyDrawCard(seat) {
-  if (!state || state.winner !== null || state.turn !== seat) return;
+  if (!state || state.winner !== null || state.turn !== seat) { console.log('WHOTDBG drawRejected seat=' + seat + ' turn=' + (state ? state.turn : '-')); return; }
   if (actionLocked()) return;
   const player = state.players[seat];
   state.freeAfterOne = null;
@@ -2902,9 +2902,18 @@ function onHostAction(m) {
     return;
   }
   if (m.type === 'action') {
+    if (expiryGraceSeat !== null && m.seat === expiryGraceSeat) {
+      if (expiryGraceTimer) { clearTimeout(expiryGraceTimer); expiryGraceTimer = null; }
+      expiryGraceSeat = null;
+      console.log('WHOTDBG host grace cleared seat=' + m.seat);
+    }
+    const seqBefore = state ? state.seq : -1;
+    console.log('WHOTDBG host apply ' + m.action + ' seat=' + m.seat + ' card=' + (m.cardId || '-') + ' turn=' + (state ? state.turn : '-') + ' locked=' + actionLocked());
     if (m.action === 'play') applyPlayCard(m.seat, m.cardId, m.chosenSuit, m.saidLast);
     else if (m.action === 'playMulti') applyPlayMultiCard(m.seat, m.cardIds, m.chosenSuit, m.saidLast);
     else if (m.action === 'draw') applyDrawCard(m.seat);
+    const seqAfter = state ? state.seq : -1;
+    if (seqAfter === seqBefore) { console.log('WHOTDBG host actionRejected ' + m.action + ' seat=' + m.seat); publishEvt({ type: 'actionRejected', action: m.action }, m.from); }
     return;
   }
   if (m.type === 'rematchRequest') { hostStartOnlineGame(); return; }
@@ -2926,7 +2935,7 @@ function createOnlineRoom() {
       mqttCli = cli; mqttReady = true;
       const setup = function () {
         try { cli.subscribe(actTopic, { qos: 1 }); } catch (e) {}
-        if (isHost && state) { mqttPub(MQTT_PREFIX + roomCode + '/state', { type: 'state', state: state }, true); return; }
+        if (isHost && state) { broadcastState(); return; }
         if (isHost) mqttPub(lobbyTopic, { type: 'lobbyInfo', count: lobbyPlayers.length, capacity: roomCapacity, hostName: (lobbyPlayers[0] || {}).name || 'Host', secondsLeft: Math.max(0, Math.round(((roomDeadline || 0) - Date.now()) / 1000)) }, true);
       };
       cli.on('message', function (topic, payload) {
@@ -3165,12 +3174,17 @@ function broadcastLobby() {
   mqttPub(MQTT_PREFIX + roomCode + '/lobby', { type: 'lobbyInfo', count: lobbyPlayers.length, capacity: roomCapacity, hostName: (lobbyPlayers[0] || {}).name || 'Host', secondsLeft: sl }, true);
   lobbyPlayers.forEach(function (p) { if (p.peerId && p.peerId !== 'host') publishEvt({ type: 'lobby', lobbyPlayers: lobbyPlayers, secondsLeft: sl }, p.peerId); });
 }
+let hostRev = 0;
 function broadcastState() {
   if (!mqttReady) return;
+  hostRev++;
+  if (state) state.rev = hostRev;
   mqttPub(MQTT_PREFIX + roomCode + '/state', { type: 'state', state: state }, true);
 }
 function sendToHost(msg) {
-  if (mqttCli) { try { mqttCli.publish(MQTT_PREFIX + roomCode + '/act', JSON.stringify(Object.assign({ from: myJoinId }, msg)), { qos: 1 }); } catch (e) {} }
+  console.log('WHOTDBG send ' + msg.type + (msg.action ? ':' + msg.action : ''));
+  if (mqttCli) { try { mqttCli.publish(MQTT_PREFIX + roomCode + '/act', JSON.stringify(Object.assign({ from: myJoinId }, msg)), { qos: 1 }); } catch (e) { console.log('WHOTDBG send threw ' + String(e)); } }
+  else console.log('WHOTDBG send dropped (no client)');
 }
 
 function handleClientMessage(data) {
@@ -3214,6 +3228,10 @@ function handleClientMessage(data) {
     setToast('The host closed the room.');
     leaveToMenu();
   } else if (data.type === 'state') {
+    const inRev = data.state && typeof data.state.rev === 'number' ? data.state.rev : null;
+    const curRev = state && typeof state.rev === 'number' ? state.rev : -1;
+    if (inRev !== null && inRev <= curRev) { console.log('WHOTDBG state dropped rev=' + inRev + ' cur=' + curRev); return; }
+    console.log('WHOTDBG state rev=' + inRev + ' seq=' + (data.state ? data.state.seq : '-') + ' turn=' + (data.state ? data.state.turn : '-'));
     state = data.state;
     if (hostWatchdogTimer) { clearTimeout(hostWatchdogTimer); hostWatchdogTimer = null; }
     stopJoinCountdown();
@@ -3224,6 +3242,8 @@ function handleClientMessage(data) {
     render();
     maybeFlyDraw();
     applyRoundAccent();
+  } else if (data.type === 'actionRejected') {
+    if (!isHost) setToast('That move did not land. The turn moved on. Try again.');
   }
 }
 
@@ -3457,6 +3477,9 @@ const TURN_SECONDS = (new URLSearchParams(window.location.search).has('slow')) ?
 let turnTimerId = null;
 let turnDeadline = 0;
 let timerLastTurn = null;
+let timerLastSeq = null;
+let expiryGraceSeat = null;
+let expiryGraceTimer = null;
 function stopTurnTimer(hide) {
   if (turnTimerId) { clearInterval(turnTimerId); turnTimerId = null; }
   const wrap = document.getElementById('turnTimerWrap');
@@ -3482,6 +3505,43 @@ function tickTurnTimer() {
     const cur = state.players[seat];
     if (cur && cur.isBot) return;
     if (mode === 'online' && !isHost) return;
+    if (expiryGraceSeat !== null) return;
+    const seqAtExpiry = state.seq;
+    expiryGraceSeat = seat;
+    state.message = 'Time up.';
+    expiryGraceTimer = setTimeout(function () {
+      expiryGraceSeat = null; expiryGraceTimer = null;
+      try {
+        if (!state || state.winner !== null || state.turn !== seat || state.seq !== seqAtExpiry) return;
+        const so = document.getElementById('shapeOverlay');
+        if (so) so.classList.remove('active');
+        multiMode = false;
+        multiPick = [];
+        const cur2 = state.players[seat];
+        if (state.drawnPlayableCardId !== null) {
+          const forced = cur2.hand.find(c => c.id === state.drawnPlayableCardId);
+          if (forced) {
+            let suit = null;
+            if (forced.suit === 'whot') {
+              const counts = {};
+              cur2.hand.forEach(c => { if (c.suit !== 'whot') counts[c.suit] = (counts[c.suit] || 0) + 1; });
+              suit = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0] || 'circle';
+            }
+            state.message = 'Time up. Auto-playing for ' + cur2.name + '.';
+            dispatchPlay(seat, forced.id, suit, false);
+          } else {
+            state.message = 'Time up. ' + cur2.name + ' draws.';
+            applyDrawCard(seat);
+          }
+        } else {
+          state.message = 'Time up. ' + cur2.name + ' draws.';
+          applyDrawCard(seat);
+        }
+      } catch (e) { console.log('WHOTDBG turnTimer expiry err=' + String(e)); }
+    }, 1200);
+    return;
+  }
+  if (false) {
     try {
       const so = document.getElementById('shapeOverlay');
       if (so) so.classList.remove('active');
@@ -3525,7 +3585,7 @@ function startTurnTimer() {
 }
 function reconcileTurnTimer() {
   if (!state || state.winner !== null) { stopTurnTimer(); return; }
-  if (state.turn !== timerLastTurn) { timerLastTurn = state.turn; startTurnTimer(); }
+  if (state.turn !== timerLastTurn || state.seq !== timerLastSeq) { timerLastTurn = state.turn; timerLastSeq = state.seq; startTurnTimer(); }
 }
 function openHelp() { document.getElementById('helpOverlay').classList.add('active'); }
 function closeHelp() { document.getElementById('helpOverlay').classList.remove('active'); }
@@ -3575,6 +3635,7 @@ updateWinsUI();
   try {
     if (!state || state.winner !== null) return;
     if (turnTimerId) return;
+    if (expiryGraceSeat !== null) return;
     const wp = state.players[state.turn];
     if (wp && wp.isBot) return;
     if (actionLocked()) return;
