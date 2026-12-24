@@ -7,7 +7,13 @@
 const logEl = document.getElementById('log');
 function L(m){ const t=new Date().toISOString().slice(11,19); logEl.textContent += '\n['+t+'] '+m; console.log('DIAG', m); }
 L('mode: '+location.hash);
-const opts = { debug: 3 };
+const opts = { debug: 3, config: { iceServers: [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turn:openrelay.metered.ca:80?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turn:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' }
+] } };
 if (location.hash === '#host') {
   L('creating host peer whot0x-diag');
   const p = new Peer('whot0x-diag', opts);
