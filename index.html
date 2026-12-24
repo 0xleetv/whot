@@ -2006,12 +2006,14 @@ function tone(freq, dur, when, type, vol) {
   } catch (e) {}
 }
 function sfx(name) {
-  if (!soundOn) return;
-  if (name === 'play') tone(520, 0.09, 0, 'triangle', 0.1);
-  else if (name === 'draw') tone(340, 0.08, 0, 'triangle', 0.08);
-  else if (name === 'special') { tone(660, 0.1, 0, 'square', 0.08); tone(880, 0.12, 0.09, 'square', 0.08); }
-  else if (name === 'win') { [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.18, i * 0.12, 'triangle', 0.12)); }
-  else if (name === 'deal') tone(300, 0.05, 0, 'triangle', 0.06);
+  try {
+    if (!soundOn) return;
+    if (name === 'play') tone(520, 0.09, 0, 'triangle', 0.1);
+    else if (name === 'draw') tone(340, 0.08, 0, 'triangle', 0.08);
+    else if (name === 'special') { tone(660, 0.1, 0, 'square', 0.08); tone(880, 0.12, 0.09, 'square', 0.08); }
+    else if (name === 'win') { [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.18, i * 0.12, 'triangle', 0.12)); }
+    else if (name === 'deal') tone(300, 0.05, 0, 'triangle', 0.06);
+  } catch (e) {}
 }
 let calloutQueue = [];
 let calloutSpeaking = false;
@@ -3476,29 +3478,40 @@ function tickTurnTimer() {
   if (left <= 0) {
     stopTurnTimer();
     if (!state || state.winner !== null) return;
-    const so = document.getElementById('shapeOverlay');
-    if (so) so.classList.remove('active');
-    multiMode = false;
-    multiPick = [];
     const seat = state.turn;
     const cur = state.players[seat];
-    if (cur.isBot) return;
-    if (state.drawnPlayableCardId !== null) {
-      const forced = cur.hand.find(c => c.id === state.drawnPlayableCardId);
-      if (forced) {
-        let suit = null;
-        if (forced.suit === 'whot') {
-          const counts = {};
-          cur.hand.forEach(c => { if (c.suit !== 'whot') counts[c.suit] = (counts[c.suit] || 0) + 1; });
-          suit = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0] || 'circle';
+    if (cur && cur.isBot) return;
+    if (mode === 'online' && !isHost) return;
+    try {
+      const so = document.getElementById('shapeOverlay');
+      if (so) so.classList.remove('active');
+      multiMode = false;
+      multiPick = [];
+      if (state.drawnPlayableCardId !== null) {
+        const forced = cur.hand.find(c => c.id === state.drawnPlayableCardId);
+        if (forced) {
+          let suit = null;
+          if (forced.suit === 'whot') {
+            const counts = {};
+            cur.hand.forEach(c => { if (c.suit !== 'whot') counts[c.suit] = (counts[c.suit] || 0) + 1; });
+            suit = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0] || 'circle';
+          }
+          state.message = 'Time up. Auto-playing for ' + cur.name + '.';
+          dispatchPlay(seat, forced.id, suit, false);
+        } else {
+          state.message = 'Time up. ' + cur.name + ' draws.';
+          applyDrawCard(seat);
         }
-        state.message = 'Time up. Auto-playing for ' + cur.name + '.';
-        dispatchPlay(seat, forced.id, suit, false);
-        return;
+      } else {
+        state.message = 'Time up. ' + cur.name + ' draws.';
+        applyDrawCard(seat);
       }
+    } catch (e) { console.log('WHOTDBG turnTimer expiry err=' + String(e)); }
+    if (!turnTimerId && state && state.winner === null) {
+      turnDeadline = Date.now() + 3000;
+      renderTimerFill(3000);
+      turnTimerId = setInterval(tickTurnTimer, 250);
     }
-    state.message = 'Time up. ' + cur.name + ' draws.';
-    applyDrawCard(seat);
     return;
   }
   renderTimerFill(left);
@@ -3558,7 +3571,19 @@ updateWinsUI();
     window.addEventListener('orientationchange', fitScreen);
     fitScreen();
   })();
-  (function bootRestore() {
+  setInterval(function () {
+  try {
+    if (!state || state.winner !== null) return;
+    if (turnTimerId) return;
+    const wp = state.players[state.turn];
+    if (wp && wp.isBot) return;
+    if (actionLocked()) return;
+    turnDeadline = Date.now() + 1000;
+    renderTimerFill(1000);
+    turnTimerId = setInterval(tickTurnTimer, 250);
+  } catch (e) {}
+}, 5000);
+(function bootRestore() {
   try {
     const sv = JSON.parse(localStorage.getItem(RESUME_KEY) || 'null');
     if (sv && sv.mode && sv.mode !== 'online' && sv.state && sv.state.players && sv.state.players.length &&
