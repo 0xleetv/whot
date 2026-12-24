@@ -755,11 +755,24 @@
 
   .hand-scroll::-webkit-scrollbar { display: none; }
 
+  /* the hand holds seven cards before it unlocks scrolling */
+  .hand-scroll .card {
+    width: calc((100% + 108px) / 7);
+    height: auto;
+    aspect-ratio: 78 / 114;
+  }
+  @media (min-width: 900px) {
+    #handWrap { max-width: 680px; margin: 0 auto; }
+    #gameScreen > #factBanner { order: 3; }
+    #gameScreen > .table-center { order: 4; }
+    #gameScreen > .player-area { order: 5; }
+  }
+
   .hand-scroll.overflow { justify-content: flex-start; }
 
   .hand-card {
     position: relative;
-    margin-left: -10px;
+    margin-left: -18px;
     transform-origin: center bottom;
     transition: transform 0.3s ease, opacity 0.3s ease;
   }
@@ -775,10 +788,10 @@
   @keyframes shakeX { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
   #statusPill.pill-flash { background: rgba(248, 113, 113, 0.28); }
 
-  .hand-nav { display: none; position: absolute; top: 50%; transform: translateY(-50%); width: 36px; height: 46px; border-radius: 10px; border: 1px solid rgba(77,141,255,.35); background: rgba(10,16,29,.85); color: #cfe0ff; font-size: 20px; line-height: 1; z-index: 6; cursor: pointer; padding: 0; }
+  .hand-nav { display: none; position: absolute; top: 50%; transform: translateY(-50%); width: 42px; height: 66px; border-radius: 12px; border: 1.5px solid rgba(147,197,253,.8); background: rgba(37,99,235,.95); color: #ffffff; font-size: 26px; font-weight: 800; line-height: 1; z-index: 30; cursor: pointer; padding: 0; box-shadow: 0 8px 22px rgba(0,0,0,.55); }
   #handNavL { left: 8px; }
   #handNavR { right: 8px; }
-  .hand-nav:active { background: rgba(77,141,255,.25); }
+  .hand-nav:active { background: rgba(59,130,246,.75); }
   @media (hover: hover) and (pointer: fine) { .hand-nav { display: flex; align-items: center; justify-content: center; } }
 
   .hand-card:first-child { margin-left: 0; }
@@ -885,7 +898,6 @@
   }
 
   @media (min-width: 640px) {
-    .hand-card { margin-left: -8px; }
     .card { width: clamp(82px, 13.4vh, 94px); height: clamp(118px, 19vh, 136px); }
     .card.pile-card { width: clamp(96px, 15.8vh, 112px); height: clamp(140px, 22.8vh, 162px); }
   }
@@ -2003,6 +2015,18 @@ function pumpCallouts() {
   if (calloutSpeaking || pumpScheduled) return;
   const next = calloutQueue.shift();
   if (next === undefined) return;
+  const clip = (typeof CALLOUT_AUDIO !== 'undefined') && CALLOUT_AUDIO[next];
+  if (clip) {
+    calloutSpeaking = true;
+    try {
+      var au = new Audio(clip);
+      au.volume = 1;
+      au.onended = function () { calloutSpeaking = false; setTimeout(pumpCallouts, 150); };
+      au.onerror = au.onended;
+      au.play();
+    } catch (e) { calloutSpeaking = false; setTimeout(pumpCallouts, 150); }
+    return;
+  }
   calloutSpeaking = true;
   pumpScheduled = true;
   setTimeout(function () {
@@ -2372,6 +2396,7 @@ function flashUnplayable(cardEl, reason) {
 }
 let lastTapId = null, lastTapAt = 0;
 function onCardClick(cardId) {
+  if (window.__whotDragged) { window.__whotDragged = false; return; }
   cardId = String(cardId).replace(/:b2$/, '');
   if (cardId === lastTapId && Date.now() - lastTapAt < 350) return;
   lastTapId = cardId; lastTapAt = Date.now();
@@ -3114,7 +3139,7 @@ let lastHandCount = 0;
 function applyFanHand(handEl) {
   const kids = Array.prototype.slice.call(handEl.children);
   const n = kids.length;
-  if (n === 0) { handOverflowing = false; lastHandCount = 0; handEl.classList.remove('overflow'); handEl.scrollLeft = 0; handEl.style.touchAction = 'pan-y'; updateDupChips(); return; }
+  if (n === 0) { handOverflowing = false; lastHandCount = 0; handEl.classList.remove('overflow'); handEl.scrollLeft = 0; handEl.style.touchAction = 'pan-x'; var nl = document.getElementById('handNavL'), nr = document.getElementById('handNavR'); if (nl && nr) { nl.style.display = 'none'; nr.style.display = 'none'; } updateDupChips(); return; }
   const h0 = kids[0].offsetHeight || 124;
   kids.forEach((el) => {
     const liftNow = 0;
@@ -3136,7 +3161,14 @@ function applyFanHand(handEl) {
   }
   handOverflowing = overflow;
   lastHandCount = kids.length;
-  handEl.style.touchAction = overflow ? 'pan-x' : 'pan-y';
+  handEl.style.touchAction = 'pan-x';
+  var navL = document.getElementById('handNavL'), navR = document.getElementById('handNavR');
+  if (navL && navR) {
+    var finePointer = window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+    var showArrows = !!(finePointer && overflow);
+    navL.style.display = showArrows ? 'flex' : 'none';
+    navR.style.display = showArrows ? 'flex' : 'none';
+  }
   updateDupChips();
 }
 function updateDupChips() {
@@ -3220,6 +3252,7 @@ function syncBelt(handEl) {
   function stopGlide() { if (glideRaf) { try { cancelAnimationFrame(glideRaf); } catch (e) {} glideRaf = null; } }
   handEl.addEventListener('pointerdown', e => {
     dragActive = false; dragPid = null; dragDist = 0;
+    window.__whotDragged = false;
     if (handEl.scrollWidth <= handEl.clientWidth + 1 || e.pointerType === 'touch') return;
     stopGlide();
     dragPid = e.pointerId; dragStartX = e.clientX; dragStartScroll = handEl.scrollLeft; dragActive = false;
@@ -3241,6 +3274,7 @@ function syncBelt(handEl) {
     dragDist = Math.abs(dx);
     if (!dragActive && dragDist < 8) return;
     dragActive = true;
+    window.__whotDragged = true;
     handEl.classList.add('dragging');
     handEl.scrollLeft = dragStartScroll - dx;
     const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
@@ -3273,7 +3307,14 @@ function syncBelt(handEl) {
   handEl.addEventListener('pointercancel', endDrag);
   window.handNav = function (dir) {
     stopGlide();
-    handEl.scrollBy({ left: dir * 260, behavior: 'smooth' });
+    var kids = handEl.querySelectorAll('.hand-card');
+    var step = 240;
+    if (kids.length > 1) {
+      var r1 = kids[1].getBoundingClientRect(), r0 = kids[0].getBoundingClientRect();
+      var sp = Math.round(r1.left - r0.left);
+      if (sp > 20) step = sp;
+    }
+    handEl.scrollBy({ left: dir * step, behavior: 'smooth' });
   };
 })();
 
@@ -3387,6 +3428,7 @@ updateWinsUI();
   </div>
 </div>
 
+<script src="callouts.js?v=58"></script>
 <script>
   (function () {
     function fitScreen() {
