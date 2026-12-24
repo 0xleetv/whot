@@ -1508,6 +1508,10 @@ function createInitialState(playersConfig) {
     deck.unshift(first);
     first = deck.pop();
   }
+  const houseGeneral = first.num === 14;
+  if (houseGeneral) {
+    for (let hp = 0; hp < players.length; hp++) { players[hp].hand.push(deck.pop()); }
+  }
   const carriedWins = carryWins ? carryWins.map(w => w || 0) : null;
   carryWins = null;
   return {
@@ -1521,7 +1525,9 @@ function createInitialState(playersConfig) {
     freeAfterOne: null,
     lastMultiCount: null,
     drawnPlayableCardId: null,
-    message: `${players[0].name === 'You' ? 'Your turn' : players[0].name + "'s turn"}`,
+    message: houseGeneral
+      ? 'General market! Everyone picks 1. ' + (players[0].name === 'You' ? 'Your turn' : players[0].name + "'s turn")
+      : message: `${players[0].name === 'You' ? 'Your turn' : players[0].name + "'s turn"}`,
     winner: null,
     lastFact: null,
     wins: carriedWins || players.map(() => 0),
@@ -1537,6 +1543,64 @@ function setRoomSize(n, btn) {
   btn.classList.add('active');
 }
 
+
+let dealUntil = 0;
+function flyOneDeal(fromEl, toEl) {
+  if (!fromEl || !toEl) return;
+  const from = fromEl.getBoundingClientRect();
+  const to = toEl.getBoundingClientRect();
+  const f = document.createElement('div');
+  f.className = 'fly-card';
+  f.style.left = (from.left + from.width / 2 - 30) + 'px';
+  f.style.top = (from.top + from.height / 2 - 42) + 'px';
+  f.style.opacity = '1';
+  document.body.appendChild(f);
+  const dx = to.left + to.width / 2 - (from.left + from.width / 2);
+  const dy = to.top + to.height / 2 - (from.top + from.height / 2);
+  requestAnimationFrame(function () {
+    f.style.transition = 'transform 0.5s cubic-bezier(.25,.55,.3,1), opacity 0.5s ease-out';
+    f.style.transform = 'translate(' + dx + 'px, ' + dy + 'px) rotate(' + (Math.random() * 40 - 20) + 'deg) scale(0.6)';
+    f.style.opacity = '0.25';
+  });
+  setTimeout(function () { f.remove(); }, 560);
+}
+function playDealAnimation() {
+  if (!state) return 0;
+  const deckEl = document.getElementById('drawPile');
+  if (!deckEl) return 0;
+  const n = state.players.length;
+  for (let r = 0; r < 6; r++) {
+    for (let p = 0; p < n; p++) {
+      const seat = p;
+      let toEl;
+      if (seat === mySeat) toEl = document.getElementById('handContainer');
+      else {
+        const opps = document.getElementById('opponentsRow');
+        const order = state.players.map(function (q, i) { return i; }).filter(function (i) { return i !== mySeat; });
+        const oi = order.indexOf(seat);
+        toEl = opps && opps.children[oi] ? opps.children[oi] : null;
+      }
+      setTimeout(flyOneDeal, (r * n + p) * 90, deckEl, toEl);
+    }
+  }
+  return 6 * n * 90 + 620;
+}
+function hasMultiPair() {
+  if (!state) return false;
+  const p = state.players[mySeat];
+  if (!p) return false;
+  const top = topDiscard();
+  const groups = {};
+  p.hand.forEach(function (c) {
+    if (c.suit === 'whot') return;
+    (groups[c.num] = groups[c.num] || []).push(c);
+  });
+  return Object.keys(groups).some(function (num) {
+    const g = groups[num];
+    return g.length >= 2 && (Number(num) === top.num || g.some(function (c) { return isPlayable(c, top, state.requestedSuit); }));
+  });
+}
+
 function startSolo() {
   mode = 'solo';
   mySeat = 0;
@@ -1550,6 +1614,7 @@ function startSolo() {
   lastCardPressedForTurn = false;
   showScreen('gameScreen');
   render();
+  dealUntil = Date.now() + playDealAnimation();
 }
 
 function startSolo1() {
@@ -1563,6 +1628,7 @@ function startSolo1() {
   lastCardPressedForTurn = false;
   showScreen('gameScreen');
   render();
+  dealUntil = Date.now() + playDealAnimation();
 }
 
 function startPassAndPlay() {
@@ -1582,6 +1648,7 @@ function startPassAndPlay() {
   document.getElementById('modeBadge').textContent = 'Pass & Play';
   showScreen('gameScreen');
   render();
+  dealUntil = Date.now() + playDealAnimation();
 }
 
 function leaveOnlineRoom() {
@@ -2041,7 +2108,8 @@ function maybeScheduleBot() {
         pill.textContent = thinkingName.replace(' (Bot)', '') + ' is thinking...';
       }
     }, 900);
-    botTimer = setTimeout(() => runBotTurn(state.turn), 1200 + Math.floor(Math.random() * 1700));
+    const dealRemain = Math.max(0, dealUntil - Date.now());
+    botTimer = setTimeout(() => runBotTurn(state.turn), dealRemain + 1200 + Math.floor(Math.random() * 1700));
   }
 }
 
@@ -2143,7 +2211,7 @@ function render(wiggleDiscard = false, bounceDraw = false) {
     : state.message;
   const multiBtn = document.getElementById('multiBtn');
   if (multiBtn) {
-    const canMulti = isMyTurn() && state.drawnPlayableCardId === null;
+    const canMulti = isMyTurn() && state.drawnPlayableCardId === null && hasMultiPair();
     if (!canMulti) {
       multiBtn.style.display = 'none';
     } else {
@@ -2378,6 +2446,7 @@ function hostStartOnlineGame() {
   showScreen('gameScreen');
   broadcastState();
   render();
+  dealUntil = Date.now() + playDealAnimation();
 }
 
 function broadcastLobby() {
@@ -2616,6 +2685,10 @@ function tickTurnTimer() {
   if (left <= 0) {
     stopTurnTimer();
     if (!state || state.winner !== null) return;
+    const so = document.getElementById('shapeOverlay');
+    if (so) so.classList.remove('active');
+    multiMode = false;
+    multiPick = [];
     const seat = state.turn;
     const cur = state.players[seat];
     if (cur.isBot) return;
