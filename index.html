@@ -1990,24 +1990,39 @@ function leaveOnlineRoom() {
   }
 }
 
+function convertSeatToBot(seat, why) {
+  if (!state || state.winner !== null) return;
+  const p = state.players[seat];
+  if (!p || p.out || p.isBot) return;
+  p.name += ' (Bot)';
+  p.isBot = true;
+  p.awaySince = null;
+  const shown = p.name.replace(' (Bot)', '');
+  state.message = `${shown} ${why}.`;
+  state.toast = { kind: 'playerLeft', name: shown, id: Date.now() };
+  window.__lastToastId = state.toast.id;
+  setToast(shown + ' ' + why + '.');
+  broadcastState();
+  render();
+  maybeScheduleBot();
+}
 function handlePlayerLeave(leaver) {
   if (!state || !state.players[leaver] || state.players[leaver].out) return;
   const p = state.players[leaver];
   if (state.winner === null) {
-    if (!p.isBot) p.name += ' (Bot)';
-    p.isBot = true;
-    const shown = p.name.replace(' (Bot)', '');
-    state.message = `${shown} left. A bot took over their seat.`;
-    state.toast = { kind: 'playerLeft', name: shown, id: Date.now() };
-    window.__lastToastId = state.toast.id;
-    setToast(shown + ' left. A bot took over their seat.');
+    if (p.awaySince) return;
+    p.awaySince = Date.now();
+    const shown0 = p.name.replace(' (Bot)', '');
+    state.message = shown0 + "'s connection dropped. Holding their seat a few seconds in case they return.";
+    setToast(shown0 + "'s connection dropped. Holding their seat.");
+    broadcastState();
+    render();
   } else {
     p.out = true;
     state.message = `${p.name} left.`;
+    broadcastState();
+    render();
   }
-  broadcastState();
-  render();
-  maybeScheduleBot();
 }
 
 function leaveToMenu() {
@@ -2556,6 +2571,10 @@ function maybeScheduleBot() {
 }
 setInterval(function () {
   if (!state || state.winner !== null) return;
+  const nowMs = Date.now();
+  state.players.forEach(function (pl, i) {
+    if (pl && pl.awaySince && !pl.isBot && !pl.out && nowMs - pl.awaySince > 12000) convertSeatToBot(i, 'left. A bot took over their seat');
+  });
   if (mode === 'online' && !isHost) return;
   if (dealUntil > Date.now() || busyUntil > Date.now()) return;
   const cur = state.players[state.turn];
@@ -2907,8 +2926,9 @@ function onHostAction(m) {
     if (p) handlePlayerLeave(p.seat);
     return;
   }
-  if (m.type === 'ping') { checkTurnExpiryNow(); return; }
+  if (m.type === 'ping') { if (state && state.players[m.seat]) { state.players[m.seat].lastSeen = Date.now(); state.players[m.seat].awaySince = null; } checkTurnExpiryNow(); return; }
   if (m.type === 'action') {
+    if (state && state.players[m.seat]) { state.players[m.seat].lastSeen = Date.now(); state.players[m.seat].awaySince = null; }
     if (expiryGraceSeat !== null && m.seat === expiryGraceSeat) {
       if (expiryGraceTimer) { clearTimeout(expiryGraceTimer); expiryGraceTimer = null; }
       expiryGraceSeat = null;
@@ -3150,6 +3170,7 @@ function handleHostMessage(conn, data) {
   } else if (data.type === 'leave') {
     handlePlayerLeave(data.seat);
   } else if (data.type === 'action') {
+    if (state && state.players[data.seat]) { state.players[data.seat].lastSeen = Date.now(); state.players[data.seat].awaySince = null; }
     if (data.action === 'play') applyPlayCard(data.seat, data.cardId, data.chosenSuit, data.saidLast);
     if (data.action === 'playMulti') applyPlayMultiCard(data.seat, data.cardIds, data.chosenSuit, data.saidLast);
     if (data.action === 'draw') applyDrawCard(data.seat);
@@ -3163,14 +3184,17 @@ function handlePeerDisconnect(peerId) {
   if (idx !== -1) {
     const seat = clientConns[idx].seat;
     clientConns.splice(idx, 1);
-    if (state && state.players[seat]) {
-      state.players[seat].isBot = true;
-      state.players[seat].name += ' (Bot)';
-      state.message = `${state.players[seat].name} took over after disconnect.`;
-      broadcastState();
-      render();
-      maybeScheduleBot();
-    } else {
+    if (state && state.players[seat] && !state.players[seat].out && !state.players[seat].isBot) {
+      const p0 = state.players[seat];
+      if (!p0.awaySince) {
+        p0.awaySince = Date.now();
+        const shown0 = p0.name.replace(' (Bot)', '');
+        state.message = shown0 + "'s connection dropped. Holding their seat a few seconds in case they return.";
+        setToast(shown0 + "'s connection dropped. Holding their seat.");
+        broadcastState();
+        render();
+      }
+    } else if (!(state && state.players[seat])) {
       lobbyPlayers = lobbyPlayers.filter(p => p.peerId !== peerId);
       renderLobby();
       updateCloseRoomBtn();
@@ -3522,8 +3546,6 @@ function renderTimerFill(leftMs) {
 function tickTurnTimer() {
   if (actionLocked()) { turnDeadline = Math.max(turnDeadline, Math.max(dealUntil, busyUntil) + 1500); renderTimerFill(turnDeadline - Date.now()); return; }
   if (multiMode) { renderTimerFill(TURN_SECONDS * 1000); return; }
-  const botNow = state && state.players ? state.players[state.turn] : null;
-  if (botNow && botNow.isBot) { renderTimerFill(TURN_SECONDS * 1000); return; }
   const left = turnDeadline - Date.now();
   if (left <= 0) {
     stopTurnTimer();
