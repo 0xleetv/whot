@@ -2136,7 +2136,7 @@ function finishPlay(seat, card, chosenSuit, leadMsg) {
     botFreeRun = 0;
     state.freeAfterOne = seat;
     sfx('special'); sayCallout('Advance');
-    msg += ` Advance! ${player.name} keeps playing, anything goes, run as many as you like.`;
+    msg += ` Advance! ${player.name} plays again, and anything goes on it.`;
   } else if (card.num === 2) {
     const victim = nextSeat(seat, 1);
     const n = 2 * (state.lastMultiCount || 1);
@@ -2210,13 +2210,6 @@ function finishPlay(seat, card, chosenSuit, leadMsg) {
     sfx('play');
   }
 
-  if (wasFree && card.num !== 1 && card.num !== 2 && card.num !== 5 && card.num !== 8 && card.num !== 14) {
-    if (!state.players[seat].isBot || botFreeRun < 2) {
-      if (state.players[seat].isBot) botFreeRun++;
-      advance = 0;
-      state.freeAfterOne = seat;
-    }
-  }
   state.turn = nextSeat(seat, advance);
   state.message = msg;
   state.seq++;
