@@ -2377,8 +2377,8 @@ function onCardClick(cardId) {
   }
   if (!isMyTurn()) return;
   const seat = activeHumanSeat();
-  const card = state.players[seat].hand.find(c => c.id === cardId);
-  if (!card) return;
+  const card = state.players[seat].hand.find(c => String(c.id) === cardId);
+  if (!card) { if (typeof window.tapDbg === 'function') window.tapDbg('no card id=' + cardId); return; }
   if (multiMode) {
     if (state.drawnPlayableCardId !== null) return;
     const pos = multiPick.indexOf(cardId);
@@ -2391,7 +2391,7 @@ function onCardClick(cardId) {
     if (multiPick.length === 0) {
       if (!isPlayable(card, topDiscard(), state.requestedSuit)) return;
     } else {
-      const first = state.players[seat].hand.find(c => c.id === multiPick[0]);
+      const first = state.players[seat].hand.find(c => String(c.id) === String(multiPick[0]));
       if (!first || card.num !== first.num) return;
     }
     multiPick.push(cardId);
@@ -2399,6 +2399,7 @@ function onCardClick(cardId) {
     return;
   }
   if (!isPlayable(card, topDiscard(), state.requestedSuit)) {
+    if (typeof window.tapDbg === 'function') window.tapDbg('unplayable id=' + cardId + ' ' + cardReason(card));
     flashUnplayable(findHandCardEl(cardId), cardReason(card));
     return;
   }
@@ -2409,6 +2410,7 @@ function onCardClick(cardId) {
 
   if (card.suit === 'whot') {
     pendingWhotCardId = card.id;
+    if (typeof window.tapDbg === 'function') window.tapDbg('wild overlay open id=' + card.id);
     document.getElementById('shapeOverlay').classList.add('active');
     return;
   }
