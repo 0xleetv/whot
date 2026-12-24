@@ -816,6 +816,22 @@
     border-radius: 3px;
     background: linear-gradient(145deg, #7f1d1d, #b91c1c);
     border: 1px solid rgba(255, 255, 255, 0.45);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  .mini-back i {
+    font-style: normal;
+    font-family: Georgia, serif;
+    font-weight: 700;
+    font-size: 7px;
+    line-height: 1;
+    white-space: nowrap;
+    color: #fdeaea;
+    transform: scale(0.62);
+    letter-spacing: 0.2px;
   }
 
   .fly-card {
@@ -1827,8 +1843,10 @@ function applyPlayCard(seat, cardId, chosenSuit, saidLast) {
   finishPlay(seat, card, chosenSuit, null);
 }
 
+let botFreeRun = 0;
 function finishPlay(seat, card, chosenSuit, leadMsg) {
   const player = state.players[seat];
+  const wasFree = state.freeAfterOne === seat;
   state.freeAfterOne = null;
   let msg = leadMsg;
   if (msg === null) {
@@ -1838,9 +1856,10 @@ function finishPlay(seat, card, chosenSuit, leadMsg) {
 
   if (card.num === 1) {
     advance = 0;
+    botFreeRun = 0;
     state.freeAfterOne = seat;
     sfx('special'); sayCallout('Advance');
-    msg += ` Advance! ${player.name} plays again, anything goes, single or double.`;
+    msg += ` Advance! ${player.name} keeps playing, anything goes, run as many as you like.`;
   } else if (card.num === 2) {
     const victim = nextSeat(seat, 1);
     state.pendingPenalty = (state.pendingPenalty || 0) + 2 * (state.lastMultiCount || 1);
@@ -1865,13 +1884,13 @@ function finishPlay(seat, card, chosenSuit, leadMsg) {
     sfx('special'); sayCallout('All done');
     msg += ` ${state.players[victim].name} is skipped!`;
   } else if (card.num === 14) {
-    advance = 0;
+    advance = 1;
     state.players.forEach((p, i) => { if (i !== seat && !p.out) drawCards(i, 1); });
     const f = randomFact();
     state.lastFact = f;
     showFactBanner(f);
     sfx('special'); sayCallout('General market');
-    msg += ` General market! Everyone else picks 1, and ${player.name} plays again.`;
+    msg += ` General market! Everyone else picks 1.`;
   } else if (card.suit === 'whot') {
     const nextSuit = SUITS.includes(chosenSuit) ? chosenSuit : 'circle';
     state.requestedSuit = nextSuit;
@@ -1881,6 +1900,13 @@ function finishPlay(seat, card, chosenSuit, leadMsg) {
     sfx('play');
   }
 
+  if (wasFree && card.num !== 1 && card.num !== 2 && card.num !== 5 && card.num !== 8 && card.num !== 14) {
+    if (!state.players[seat].isBot || botFreeRun < 2) {
+      if (state.players[seat].isBot) botFreeRun++;
+      advance = 0;
+      state.freeAfterOne = seat;
+    }
+  }
   state.turn = nextSeat(seat, advance);
   state.message = msg;
   state.seq++;
@@ -2163,7 +2189,7 @@ function render(wiggleDiscard = false, bounceDraw = false) {
     const active = state.turn === i && state.winner === null ? 'active-turn' : '';
     const shown = dealing ? [] : p.hand.slice(0, 8);
     const extra = p.hand.length - shown.length;
-    const backs = dealing ? '' : shown.map(() => '<span class="mini-back"></span>').join('') + (extra > 0 ? '<span class="mini-more">+' + extra + '</span>' : '');
+    const backs = dealing ? '' : shown.map(() => '<span class="mini-back"><i>WHOT</i></span>').join('') + (extra > 0 ? '<span class="mini-more">+' + extra + '</span>' : '');
     const el = document.createElement('div');
     el.className = `seat glass ${active}${p.out ? ' seat-out' : ''}`;
     el.innerHTML = `
@@ -2456,7 +2482,7 @@ function applyFanHand(handEl) {
   const kids = Array.prototype.slice.call(handEl.children);
   const n = kids.length;
   if (n === 0) return;
-  const phi = Math.min(n <= 8 ? 14 : 9, Math.max(4.6, 150 / Math.max(1, n - 1)));
+  const phi = n <= 2 ? 0 : 14;
   const pivotDrop = 160;
   const h0 = kids[0].offsetHeight || 124;
   const oy = Math.round(100 * (1 + pivotDrop / h0));
