@@ -1020,8 +1020,14 @@
         <p style="font-size:12px;color:#93c5fd;margin:8px 0 0;">Joining friends? They open this same link, tap Online Room, type the host's code and tap Join.</p>
         <label>Room size</label>
         <div class="count-pills">
+          <button class="count-pill" onclick="setRoomSize(2, this)">Room of 2</button>
           <button class="count-pill active" onclick="setRoomSize(4, this)">Room of 4</button>
           <button class="count-pill" onclick="setRoomSize(8, this)">Room of 8</button>
+        </div>
+        <label>Bots fill empty seats</label>
+        <div class="count-pills" id="botsFillPills">
+          <button class="count-pill active" onclick="setBotsFill(true, this)">Yes</button>
+          <button class="count-pill" onclick="setBotsFill(false, this)">No</button>
         </div>
         <div style="height:10px;"></div>
         <div class="row">
@@ -1040,6 +1046,7 @@
           </div>
           <div id="onlineStatus" style="font-size:12px;color:#93c5fd;margin-bottom:6px;"></div>
           <div id="onlinePlayerList" class="player-list"></div>
+          <button id="closeLobbyBtn" class="btn" style="width:100%;display:none;margin-top:8px;" onclick="closeOnlineRoom()">Close room</button>
           <button id="startOnlineBtn" class="btn btn-primary" style="width:100%;display:none;" onclick="hostStartOnlineGame()">Start Round</button>
         </div>
       </div>
@@ -1055,6 +1062,7 @@
       <button class="btn btn-ghost btn-sm" onclick="openPause()">Menu</button>
       <button id="sndBtn" class="btn btn-ghost btn-sm" style="padding:6px 10px;" onclick="toggleSound()">🔊</button>
       <div id="modeBadge" style="font-size:12px;font-weight:700;color:#93c5fd;">Solo</div>
+      <button id="closeRoomBtn" class="btn btn-ghost btn-sm" style="display:none;margin-left:auto;" onclick="closeOnlineRoom()">Close room</button>
     </div>
 
     <div id="opponentsRow" class="opponents"></div>
@@ -1589,6 +1597,61 @@ function createInitialState(playersConfig, dealerSeat) {
 }
 
 let roomCapacity = 4;
+let botsFill = true;
+let roomDeadline = 0;
+let roomTicker = null;
+const ROOM_BOTS = ['Musa','Amina','Chidi','Bola','Sani','Hauwa','Tunde','Ngozi','Bala','Ada','Emeka','Fatima'];
+function setBotsFill(v, btn) {
+  botsFill = v;
+  document.querySelectorAll('#botsFillPills .count-pill').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+}
+function startRoomTicker() {
+  stopRoomTicker();
+  roomTicker = setInterval(function () {
+    if (!isHost || mode !== 'online' || !peer) { stopRoomTicker(); return; }
+    if (state) { stopRoomTicker(); updateCloseRoomBtn(); return; }
+    if (lobbyPlayers.length >= roomCapacity) { stopRoomTicker(); return; }
+    const left = Math.max(0, roomDeadline - Date.now());
+    if (left <= 0) {
+      stopRoomTicker();
+      if (botsFill) { fillRoomBots(); hostStartOnlineGame(); }
+      else { setToast('Room closed: nobody joined in time.'); closeOnlineRoom(true); }
+      return;
+    }
+    const m = Math.floor(left / 60000), sec = Math.floor((left % 60000) / 1000);
+    const el = document.getElementById('onlineStatus');
+    if (el) el.textContent = (botsFill ? 'Fills with bots in ' : 'Room closes in ') + m + ':' + String(sec).padStart(2, '0');
+  }, 500);
+}
+function stopRoomTicker() { if (roomTicker) { clearInterval(roomTicker); roomTicker = null; } }
+function fillRoomBots() {
+  const taken = new Set(lobbyPlayers.map(p => (p.name || '').split(' ')[0].toLowerCase()));
+  let b = 0;
+  while (lobbyPlayers.length < roomCapacity && b < ROOM_BOTS.length * 2) {
+    const nm = ROOM_BOTS[b % ROOM_BOTS.length];
+    b++;
+    if (taken.has(nm.toLowerCase())) continue;
+    taken.add(nm.toLowerCase());
+    lobbyPlayers.push({ seat: lobbyPlayers.length, name: nm + ' (Bot)', isBot: true, peerId: null });
+  }
+  broadcastLobby();
+  renderLobby();
+}
+function closeOnlineRoom(quiet) {
+  stopRoomTicker();
+  try { clientConns.forEach(c => c.conn.send({ type: 'hostClosed' })); } catch (e) {}
+  try { if (peer) peer.destroy(); } catch (e) {}
+  peer = null; hostConn = null; clientConns = []; isHost = false;
+  if (!quiet) setToast('Room closed.');
+  leaveToMenu();
+}
+function updateCloseRoomBtn() {
+  const lobbyBtn = document.getElementById('closeLobbyBtn');
+  const gameBtn = document.getElementById('closeRoomBtn');
+  if (lobbyBtn) lobbyBtn.style.display = (!state && mode === 'online' && isHost && lobbyPlayers.filter(p => !p.isBot && p.peerId !== (peer && peer.id)).length === 0) ? 'block' : 'none';
+  if (gameBtn) gameBtn.style.display = (state && mode === 'online' && isHost && clientConns.length === 0) ? 'inline-block' : 'none';
+}
 let carryWins = null;
 let pendingDealerSeat = null;
 function setRoomSize(n, btn) {
@@ -2462,7 +2525,7 @@ function loadPeerJS(cb) {
 function genCode() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let out = '';
-  for (let i = 0; i < 5; i++) out += chars[Math.floor(Math.random() * chars.length)];
+  for (let i = 0; i < 6; i++) out += chars[Math.floor(Math.random() * chars.length)];
   return out;
 }
 
@@ -2481,6 +2544,9 @@ function createOnlineRoom() {
       document.getElementById('startOnlineBtn').style.display = 'block';
       lobbyPlayers = [{ seat: 0, name: myName, isBot: false, peerId: peer.id }];
       renderLobby();
+      roomDeadline = Date.now() + 60000;
+      startRoomTicker();
+      updateCloseRoomBtn();
     });
     peer.on('connection', conn => {
       conn.on('data', data => handleHostMessage(conn, data));
@@ -2530,6 +2596,7 @@ function handleHostMessage(conn, data) {
     conn.send({ type: 'welcome', seat, lobbyPlayers });
     broadcastLobby();
     renderLobby();
+    updateCloseRoomBtn();
   } else if (data.type === 'leave') {
     handlePlayerLeave(data.seat);
   } else if (data.type === 'action') {
@@ -2556,15 +2623,21 @@ function handlePeerDisconnect(peerId) {
     } else {
       lobbyPlayers = lobbyPlayers.filter(p => p.peerId !== peerId);
       renderLobby();
+      updateCloseRoomBtn();
     }
   }
 }
 
 function hostStartOnlineGame() {
   const configs = [...lobbyPlayers];
-  let b = 1;
-  while (configs.length < 4) {
-    configs.push({ seat: configs.length, name: `Bot ${b++}`, isBot: true, peerId: null });
+  const takenNames = new Set(configs.map(p => (p.name || '').split(' ')[0].toLowerCase()));
+  let bb = 0;
+  while (configs.length < roomCapacity && bb < ROOM_BOTS.length * 2) {
+    const nm = ROOM_BOTS[bb % ROOM_BOTS.length];
+    bb++;
+    if (takenNames.has(nm.toLowerCase())) continue;
+    takenNames.add(nm.toLowerCase());
+    configs.push({ seat: configs.length, name: nm + ' (Bot)', isBot: true, peerId: null });
   }
   mySeat = 0;
   state = createInitialState(configs, pendingDealerSeat);
@@ -2577,6 +2650,8 @@ function hostStartOnlineGame() {
   dealUntil = Date.now() + dealDur;
   setTimeout(function () { justDealt = true; render(); }, dealDur);
   reconcileTurnTimer();
+  stopRoomTicker();
+  updateCloseRoomBtn();
   maybeScheduleBot();
 }
 
