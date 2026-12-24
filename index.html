@@ -664,7 +664,7 @@
     transition: transform 0.3s ease, opacity 0.3s ease;
   }
 
-  .ci { position: absolute; inset: 0; border-radius: inherit; backface-visibility: hidden; }
+  .ci { position: absolute; inset: 0; border-radius: inherit; backface-visibility: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; }
   .ci.flip-in { animation: flipIn 0.32s ease both; }
   @keyframes flipIn { from { transform: rotateY(-85deg); opacity: 0.35; } }
   .cback { position: absolute; inset: 0; background: linear-gradient(145deg, #7f1d1d, #b91c1c); border-radius: inherit; display: flex; align-items: center; justify-content: center; box-shadow: inherit; }
