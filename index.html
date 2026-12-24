@@ -2819,6 +2819,7 @@ const MQTT_URLS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:88
 const MQTT_PREFIX = 'whot0xv1/';
 let mqttCli = null, mqttReady = false, previewMqtt = null, myJoinId = null;
 let joinedSeat = false, joinGuardTimer = null, previewTimer = null;
+let hostWatchdogTimer = null;
 function safeParse(t) { try { return JSON.parse(t); } catch (e) { return null; } }
 function loadMQTT(cb) {
   if (window.mqtt) { cb(); return; }
@@ -3184,8 +3185,15 @@ function handleClientMessage(data) {
       document.getElementById('waitingRoomCode').textContent = roomCode;
       document.getElementById('cancelWaitBtn').style.display = 'none';
       const w0 = document.getElementById('onlineWaiting');
-      if (w0) w0.style.display = 'flex';
-      startJoinCountdown(data.secondsLeft);
+      if (w0 && state) { w0.style.display = 'none'; }
+      else if (w0) {
+        w0.style.display = 'flex';
+        startJoinCountdown(data.secondsLeft);
+        if (hostWatchdogTimer) { clearTimeout(hostWatchdogTimer); hostWatchdogTimer = null; }
+        hostWatchdogTimer = setTimeout(function () {
+          if (joinedSeat && state && document.getElementById('gameScreen').classList.contains('active')) setToast('The host left the game. Ask for a fresh room.');
+        }, 45000);
+      }
     }
   } else if (data.type === 'lobby') {
     lobbyPlayers = data.lobbyPlayers;
@@ -3205,7 +3213,9 @@ function handleClientMessage(data) {
     leaveToMenu();
   } else if (data.type === 'state') {
     state = data.state;
+    if (hostWatchdogTimer) { clearTimeout(hostWatchdogTimer); hostWatchdogTimer = null; }
     stopJoinCountdown();
+    var wHide = document.getElementById('onlineWaiting'); if (wHide) wHide.style.display = 'none';
     document.getElementById('modeBadge').textContent = `Room ${roomCode}`;
     if (!document.getElementById('gameScreen').classList.contains('active')) showScreen('gameScreen');
     document.getElementById('resultOverlay').classList.remove('active');
