@@ -756,13 +756,13 @@
   .hand-scroll::-webkit-scrollbar { display: none; }
 
   /* the hand holds seven cards before it unlocks scrolling */
-  .hand-scroll .card {
-    width: calc((100% + 108px) / 7);
+  .hand-scroll .hand-card {
+    width: calc((100% + 100px) / 7);
     height: auto;
     aspect-ratio: 78 / 114;
   }
   @media (min-width: 900px) {
-    #handWrap { max-width: 680px; margin: 0 auto; }
+    #handWrap { width: 100%; max-width: 680px; margin: 0 auto; }
     #gameScreen > #factBanner { order: 3; }
     #gameScreen > .table-center { order: 4; }
     #gameScreen > .player-area { order: 5; }
