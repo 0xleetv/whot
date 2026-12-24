@@ -2351,18 +2351,15 @@ function render(wiggleDiscard = false, bounceDraw = false) {
   const multiBtn = document.getElementById('multiBtn');
   if (multiBtn) {
     const canMulti = isMyTurn() && state.drawnPlayableCardId === null && !actionLocked() && hasMultiPair();
-    if (!canMulti) {
-      multiBtn.style.display = 'none';
+    multiBtn.style.display = '';
+    if (!multiMode) {
+      multiBtn.textContent = 'Multiple';
+      multiBtn.classList.remove('multi-active');
     } else {
-      multiBtn.style.display = '';
-      if (!multiMode) {
-        multiBtn.textContent = 'Multiple';
-        multiBtn.classList.remove('multi-active');
-      } else {
-        multiBtn.textContent = multiPick.length ? 'Drop ' + multiPick.length : 'Cancel';
-        multiBtn.classList.add('multi-active');
-      }
+      multiBtn.textContent = multiPick.length ? 'Drop ' + multiPick.length : 'Cancel';
+      multiBtn.classList.add('multi-active');
     }
+    multiBtn.disabled = !canMulti && !multiMode;
   }
   reconcileTurnTimer();
   document.getElementById('drawCount').textContent = state.draw.length;
