@@ -671,6 +671,12 @@
   .cback i { font-style: italic; font-weight: 800; color: rgba(255,255,255,0.92); font-size: 20px; letter-spacing: 0.1em; }
   .hand-scroll.dragging .hand-card { transition: none !important; }
 
+  .hand-nav { display: none; position: absolute; top: 50%; transform: translateY(-50%); width: 36px; height: 46px; border-radius: 10px; border: 1px solid rgba(77,141,255,.35); background: rgba(10,16,29,.85); color: #cfe0ff; font-size: 20px; line-height: 1; z-index: 6; cursor: pointer; padding: 0; }
+  #handNavL { left: 8px; }
+  #handNavR { right: 8px; }
+  .hand-nav:active { background: rgba(77,141,255,.25); }
+  @media (hover: hover) and (pointer: fine) { .hand-nav { display: flex; align-items: center; justify-content: center; } }
+
   .hand-card:first-child { margin-left: 0; }
 
   .hand-card:hover {
@@ -1078,7 +1084,11 @@
           <button id="drawBtn" class="btn btn-sm" onclick="onDrawClick()">Draw</button>
         </div>
       </div>
-      <div id="handContainer" class="hand-scroll"></div>
+      <div id="handWrap" style="position: relative;">
+        <button class="hand-nav" id="handNavL" aria-label="Scroll cards left" onclick="handNav(-1)">&#8249;</button>
+        <button class="hand-nav" id="handNavR" aria-label="Scroll cards right" onclick="handNav(1)">&#8250;</button>
+        <div id="handContainer" class="hand-scroll"></div>
+      </div>
     </div>
   </section>
 </div>
@@ -1745,26 +1755,35 @@ function sfx(name) {
   else if (name === 'win') { [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.18, i * 0.12, 'triangle', 0.12)); }
   else if (name === 'deal') tone(300, 0.05, 0, 'triangle', 0.06);
 }
-let currentUtterance = null;
-let calloutGate = null;
+let calloutQueue = [];
+let calloutSpeaking = false;
 function sayCallout(text) {
   if (!soundOn) return;
   try {
     if (!('speechSynthesis' in window)) return;
-    try { speechSynthesis.cancel(); } catch (e) {}
-    if (calloutGate) { clearTimeout(calloutGate); calloutGate = null; }
-    calloutGate = setTimeout(function () {
-      calloutGate = null;
-      const u = new SpeechSynthesisUtterance(text);
-      u.rate = 1.05; u.volume = 1;
-      const vs = speechSynthesis.getVoices();
-      const v = vs.find(x => /^en/i.test(x.lang) && /nigeria|\bng\b/i.test(x.lang + ' ' + (x.name || ''))) ||
-        vs.find(x => /^en/i.test(x.lang)) || null;
-      if (v) u.voice = v;
-      currentUtterance = u;
-      speechSynthesis.speak(u);
-    }, 220);
+    if (calloutQueue.length >= 3) calloutQueue.shift();
+    calloutQueue.push(text);
+    pumpCallouts();
   } catch (e) {}
+}
+function pumpCallouts() {
+  if (calloutSpeaking) return;
+  const next = calloutQueue.shift();
+  if (next === undefined) return;
+  try {
+    const u = new SpeechSynthesisUtterance(next);
+    u.rate = 1.05; u.volume = 1;
+    const vs = speechSynthesis.getVoices();
+    const v = vs.find(x => /^en/i.test(x.lang) && /nigeria|\bng\b/i.test(x.lang + ' ' + (x.name || ''))) ||
+      vs.find(x => /^en/i.test(x.lang)) || null;
+    if (v) u.voice = v;
+    calloutSpeaking = true;
+    const done = function () { calloutSpeaking = false; pumpCallouts(); };
+    u.onend = done;
+    u.onerror = done;
+    speechSynthesis.speak(u);
+    setTimeout(function () { if (calloutSpeaking) { calloutSpeaking = false; pumpCallouts(); } }, 4000 + next.length * 60);
+  } catch (e) { calloutSpeaking = false; }
 }
 
 function toggleSound() {
@@ -2630,9 +2649,13 @@ function beltWrap(handEl) {
   if (!handEl) return;
   handEl.addEventListener('scroll', function () { beltWrap(handEl); });
   let dragPid = null, dragStartX = 0, dragStartScroll = 0, dragActive = false;
+  let lastMoveX = 0, lastMoveT = 0, moveVel = 0, glideRaf = null;
+  function stopGlide() { if (glideRaf) { try { cancelAnimationFrame(glideRaf); } catch (e) {} glideRaf = null; } }
   handEl.addEventListener('pointerdown', e => {
     if (handEl.scrollWidth <= handEl.clientWidth + 1 || e.pointerType === 'touch') return;
+    stopGlide();
     dragPid = e.pointerId; dragStartX = e.clientX; dragStartScroll = handEl.scrollLeft; dragActive = false;
+    lastMoveX = e.clientX; lastMoveT = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now(); moveVel = 0;
   });
   handEl.addEventListener('pointermove', e => {
     if (dragPid === null || e.pointerId !== dragPid) return;
@@ -2641,6 +2664,9 @@ function beltWrap(handEl) {
     dragActive = true;
     handEl.classList.add('dragging');
     handEl.scrollLeft = dragStartScroll - dx;
+    const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+    const dt = now - lastMoveT;
+    if (dt > 4) { const inst = (e.clientX - lastMoveX) / dt; moveVel = moveVel * 0.7 + inst * 0.3; lastMoveX = e.clientX; lastMoveT = now; }
   });
   function endDrag(e) {
     if (dragPid === null || (e.pointerId !== undefined && e.pointerId !== dragPid)) return;
@@ -2648,9 +2674,25 @@ function beltWrap(handEl) {
     if (!dragActive) return;
     dragActive = false;
     handEl.classList.remove('dragging');
+    const v = -moveVel;
+    if (Math.abs(v) < 0.35) return;
+    let vel = v * 16;
+    const maxS = handEl.scrollWidth - handEl.clientWidth;
+    const step = function () {
+      handEl.scrollLeft += vel;
+      vel *= 0.94;
+      const atEdge = handEl.scrollLeft <= 0 || handEl.scrollLeft >= maxS;
+      if (Math.abs(vel) < 0.5 || atEdge) { glideRaf = null; return; }
+      glideRaf = requestAnimationFrame(step);
+    };
+    glideRaf = requestAnimationFrame(step);
   }
   handEl.addEventListener('pointerup', endDrag);
   handEl.addEventListener('pointercancel', endDrag);
+  window.handNav = function (dir) {
+    stopGlide();
+    handEl.scrollBy({ left: dir * 260, behavior: 'smooth' });
+  };
 })();
 
 /* ==================== DRAW FLIGHT + ROUND ACCENT ==================== */
