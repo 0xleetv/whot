@@ -2761,6 +2761,7 @@ function previewRoomCode() {
             if (st && (st.textContent.indexOf('Room active') === 0 || st.textContent === '')) { clearTimeout(pGuard); setJoinCard('<span style="color:#fbbf24;">Room not found. The code may have expired.</span>'); dropPreview(); }
           });
         });
+    });
   }, 600);
 }
 function setJoinCard(html) {
