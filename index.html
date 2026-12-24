@@ -2360,7 +2360,10 @@ function onCardClick(cardId) {
   cardId = String(cardId).replace(/:b2$/, '');
   if (cardId === lastTapId && Date.now() - lastTapAt < 350) return;
   lastTapId = cardId; lastTapAt = Date.now();
-  if (!isMyTurn() || actionLocked()) return;
+  if (!isMyTurn() || actionLocked()) {
+    if (typeof window.tapDbg === 'function') window.tapDbg('blocked card=' + cardId + ' turn=' + (isMyTurn() ? 'yes' : 'NO') + ' locked=' + (actionLocked() ? 'YES' : 'no'));
+    return;
+  }
   if (!isMyTurn()) return;
   const seat = activeHumanSeat();
   const card = state.players[seat].hand.find(c => c.id === cardId);
@@ -3209,7 +3212,7 @@ function syncBelt(handEl) {
     const t = e.target;
     const el = t && t.closest ? t.closest('[data-id]') : null;
     const isCardTap = !!(el && el.classList && el.classList.contains('card'));
-    if (typeof window.tapDbg === 'function') window.tapDbg('pointerup ' + e.pointerType + ' card=' + (isCardTap ? el.getAttribute('data-id') : 'none') + ' drag=' + dragDist + 'px' + (dragActive ? ' dragActive' : ''));
+    if (typeof window.tapDbg === 'function') window.tapDbg('pointerup ' + e.pointerType + ' card=' + (isCardTap ? el.getAttribute('data-id') : 'none') + ' drag=' + dragDist + 'px' + (dragActive ? ' dragActive' : '') + ' turn=' + (isMyTurn() ? 'yes' : 'NO') + ' locked=' + (actionLocked() ? 'YES' : 'no'));
     if (dragActive && dragDist > 10) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     if (!isCardTap) return;
