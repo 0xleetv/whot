@@ -1194,6 +1194,7 @@
       <div id="onlineCountdown" style="font-size:15px;font-weight:700;color:#fbbf24;margin-top:12px;">Join window: 1:00</div>
       <div id="onlinePlayerList2" class="player-list" style="margin-top:10px;max-width:320px;"></div>
       <button id="cancelWaitBtn" class="btn" style="margin-top:14px;display:none;" onclick="closeOnlineRoom()">Cancel room</button>
+      <button id="waitingStartBtn" class="btn btn-primary" style="margin-top:10px;width:280px;display:none;" onclick="hostStartOnlineGame()">Start now (empty seats become bots)</button>
     </div>
     <div class="top-bar">
       <button class="btn btn-ghost btn-sm" onclick="openPause()">Menu</button>
@@ -2889,6 +2890,7 @@ function onHostAction(m) {
     clientConns.push({ peerId: m.from, conn: null, seat: seat });
     publishEvt({ type: 'welcome', seat: seat, lobbyPlayers: lobbyPlayers, secondsLeft: Math.max(0, Math.round((roomDeadline - Date.now()) / 1000)) }, m.from);
     broadcastLobby(); renderLobby(); updateCloseRoomBtn();
+    if (lobbyPlayers.length >= roomCapacity) { setTimeout(function () { if (isHost && !state && lobbyPlayers.length >= roomCapacity) hostStartOnlineGame(); }, 700); }
     return;
   }
   if (m.type === 'leave') {
@@ -2942,6 +2944,7 @@ function createOnlineRoom() {
       document.getElementById('waitingRoomCode').textContent = roomCode;
       document.getElementById('onlineCountdown').textContent = 'Join window: 1:30';
       document.getElementById('cancelWaitBtn').style.display = 'block';
+      var wsb = document.getElementById('waitingStartBtn'); if (wsb) wsb.style.display = 'block';
       if (w) w.style.display = 'flex';
     }, function () {
       document.getElementById('onlineStatus').textContent = 'Could not reach the room service. Check internet and try again.';
