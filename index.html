@@ -2426,6 +2426,7 @@ function onCardClick(cardId) {
   const seat = activeHumanSeat();
   const card = state.players[seat].hand.find(c => String(c.id) === cardId);
   if (!card) { if (typeof window.tapDbg === 'function') window.tapDbg('no card id=' + cardId); return; }
+  dbgLog('CLICK ' + cardId + ' multi=' + (multiMode ? 1 : 0) + ' drawn=' + state.drawnPlayableCardId);
   if (multiMode) {
     if (state.drawnPlayableCardId !== null) return;
     const pos = multiPick.indexOf(cardId);
@@ -2526,6 +2527,7 @@ function onDrawClick() {
 
 function dispatchPlay(seat, cardId, chosenSuit, saidLast) {
   if (actionLocked()) return;
+  dbgLog('DISPATCH play guest=' + ((mode === 'online' && !isHost) ? 1 : 0) + ' host=' + (isHost ? 1 : 0) + ' mode=' + mode + ' seat=' + seat + ' card=' + cardId);
   if (mode === 'online' && !isHost) {
     sendToHost({ type: 'action', action: 'play', seat, cardId, chosenSuit, saidLast });
   } else {
@@ -2634,6 +2636,7 @@ function render(wiggleDiscard = false, bounceDraw = false) {
   if (state && mode && mode !== 'online') { try { localStorage.setItem(RESUME_KEY, JSON.stringify({ v: 1, mode: mode, state: state })); } catch (e) {} }
   if (multiMode && (!state || state.turn !== multiArmedTurn)) { multiMode = false; multiPick = []; multiArmedTurn = null; }
   if (!state) return;
+  { const _sk = (state.rev == null ? '-' : state.rev) + '/' + (state.turn == null ? '-' : state.turn) + '/' + (isHost ? 1 : 0) + '/' + mode + '/' + (mySeat == null ? '-' : mySeat); if (_sk !== window.__lastSnapK) { window.__lastSnapK = _sk; dbgLog('SNAP rev=' + (state.rev == null ? '-' : state.rev) + ' seq=' + (state.seq == null ? '-' : state.seq) + ' turn=' + (state.turn == null ? '-' : state.turn) + ' host=' + (isHost ? 1 : 0) + ' mode=' + mode + ' seat=' + (mySeat == null ? '-' : mySeat)); } }
   const dealing = dealUntil > Date.now();
   const viewSeat = mySeat;
   const opps = document.getElementById('opponentsRow');
@@ -2901,6 +2904,7 @@ function onHostAction(m) {
     if (p) handlePlayerLeave(p.seat);
     return;
   }
+  if (m.type === 'ping') { checkTurnExpiryNow(); return; }
   if (m.type === 'action') {
     if (expiryGraceSeat !== null && m.seat === expiryGraceSeat) {
       if (expiryGraceTimer) { clearTimeout(expiryGraceTimer); expiryGraceTimer = null; }
@@ -3004,6 +3008,13 @@ function joinOnlineRoom() {
       });
       cli.on('connect', setup);
       setup();
+      if (cli._pingT) clearInterval(cli._pingT);
+      cli._pingT = setInterval(function () {
+        try {
+          if (!mqttCli || mode !== 'online' || isHost || !state || state.winner !== null) return;
+          mqttPub(MQTT_PREFIX + code + '/act', { type: 'ping', from: myJoinId, seat: mySeat }, false);
+        } catch (e) {}
+      }, 5000);
       if (joinGuardTimer) clearTimeout(joinGuardTimer);
       joinGuardTimer = setTimeout(function () {
         if (!joinedSeat) {
@@ -3183,7 +3194,7 @@ function broadcastState() {
   mqttPub(MQTT_PREFIX + roomCode + '/state', { type: 'state', state: state }, true);
 }
 function sendToHost(msg) {
-  dbgLog('SEND ' + msg.type + (msg.action ? ':' + msg.action : '') + ' seat=' + (msg.seat != null ? msg.seat : '-') + ' card=' + (msg.cardId || '-'));
+  if (msg.type !== 'ping') dbgLog('SEND ' + msg.type + (msg.action ? ':' + msg.action : '') + ' seat=' + (msg.seat != null ? msg.seat : '-') + ' card=' + (msg.cardId || '-'));
   console.log('WHOTDBG send ' + msg.type + (msg.action ? ':' + msg.action : ''));
   if (mqttCli) { try { mqttCli.publish(MQTT_PREFIX + roomCode + '/act', JSON.stringify(Object.assign({ from: myJoinId }, msg)), { qos: 1 }); } catch (e) { console.log('WHOTDBG send threw ' + String(e)); } }
   else console.log('WHOTDBG send dropped (no client)');
@@ -3579,6 +3590,45 @@ function tickTurnTimer() {
   }
   renderTimerFill(left);
 }
+function checkTurnExpiryNow() {
+  try {
+    if (!state || state.winner !== null) return;
+    if (expiryGraceSeat !== null) return;
+    if (actionLocked()) return;
+    if (turnDeadline > Date.now() + 1500) return;
+    const seat = state.turn;
+    const cur = state.players[seat];
+    if (cur && cur.isBot) return;
+    if (mode === 'online' && !isHost) return;
+    expiryGraceSeat = seat;
+    try {
+      const so0 = document.getElementById('shapeOverlay');
+      if (so0) so0.classList.remove('active');
+      multiMode = false;
+      multiPick = [];
+      const cur2 = state.players[seat];
+      if (state.drawnPlayableCardId !== null) {
+        const forced = cur2.hand.find(c => c.id === state.drawnPlayableCardId);
+        if (forced) {
+          let suit = null;
+          if (forced.suit === 'whot') {
+            const counts = {};
+            cur2.hand.forEach(c => { if (c.suit !== 'whot') counts[c.suit] = (counts[c.suit] || 0) + 1; });
+            suit = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0] || 'circle';
+          }
+          state.message = 'Time up. Auto-playing for ' + cur2.name + '.';
+          dispatchPlay(seat, forced.id, suit, false);
+        } else {
+          state.message = 'Time up. ' + cur2.name + ' draws.';
+          applyDrawCard(seat);
+        }
+      } else {
+        state.message = 'Time up. ' + cur2.name + ' draws.';
+        applyDrawCard(seat);
+      }
+    } finally { expiryGraceSeat = null; }
+  } catch (e) { console.log('WHOTDBG expiryNow err=' + String(e)); expiryGraceSeat = null; }
+}
 function startTurnTimer() {
   stopTurnTimer();
   if (!state || state.winner !== null) return;
@@ -3642,9 +3692,8 @@ updateWinsUI();
     const wp = state.players[state.turn];
     if (wp && wp.isBot) return;
     if (actionLocked()) return;
-    turnDeadline = Date.now() + 1000;
-    renderTimerFill(1000);
-    turnTimerId = setInterval(tickTurnTimer, 250);
+    if (turnDeadline > Date.now()) { turnTimerId = setInterval(tickTurnTimer, 250); renderTimerFill(turnDeadline - Date.now()); return; }
+    checkTurnExpiryNow();
   } catch (e) {}
 }, 5000);
 const __dbgLog = [];
