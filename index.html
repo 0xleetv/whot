@@ -2743,24 +2743,31 @@ function previewRoomCode() {
     setJoinCard('<span style="color:#93c5fd;">Looking for room ' + code + '...</span>');
     loadPeerJS(() => {
       previewPeer = new Peer();
-      let pTimedOut = false;
-      const pGuard = setTimeout(function () {
-        if (!previewConn) { pTimedOut = true; setJoinCard('<span style="color:#fbbf24;">Still can\'t reach the room. Check the code, or ask the host for a fresh one.</span>'); dropPreview(); }
-      }, 9000);
+      previewPeer.on('error', (err) => {
+        if (!previewPeer) return;
+        const t = err && err.type ? err.type : 'error';
+        setJoinCard('<span style="color:#fbbf24;">' + (t === 'peer-unavailable' ? 'Room not found. The code may have expired.' : 'Cannot reach the room right now (' + t + '). Try again.') + '</span>');
+        dropPreview();
+      });
       previewPeer.on('open', () => {
-        if (pTimedOut) return;
         const conn = previewPeer.connect('whot0x-' + code);
-        conn.on('open', () => { clearTimeout(pGuard); previewConn = conn; conn.send({ type: 'preview' }); });
-      conn.on('data', data => handleClientMessage(data));
-          conn.on('close', () => {
-            const st = document.getElementById('onlineStatus');
-            if (st && st.textContent.indexOf('Room active') === 0) { clearTimeout(pGuard); setJoinCard('<span style="color:#fbbf24;">Room closed. Get a fresh code.</span>'); dropPreview(); }
-          });
-          previewPeer.on('error', () => {
-            const st = document.getElementById('onlineStatus');
-            if (st && (st.textContent.indexOf('Room active') === 0 || st.textContent === '')) { clearTimeout(pGuard); setJoinCard('<span style="color:#fbbf24;">Room not found. The code may have expired.</span>'); dropPreview(); }
-          });
+        const cGuard = setTimeout(function () {
+          if (!previewConn) { setJoinCard('<span style="color:#fbbf24;">Still cannot reach the room. Check the code, or ask the host for a fresh one.</span>'); dropPreview(); }
+        }, 9000);
+        conn.on('open', () => { clearTimeout(cGuard); previewConn = conn; conn.send({ type: 'preview' }); });
+        conn.on('data', (data) => handleClientMessage(data));
+        conn.on('close', () => {
+          if (!previewPeer) return;
+          setJoinCard('<span style="color:#fbbf24;">Room closed. Get a fresh code.</span>');
+          dropPreview();
         });
+        conn.on('error', () => {
+          if (!previewPeer) return;
+          clearTimeout(cGuard);
+          setJoinCard('<span style="color:#fbbf24;">Could not reach the room. Try the code again.</span>');
+          dropPreview();
+        });
+      });
     });
   }, 600);
 }
