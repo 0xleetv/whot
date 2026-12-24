@@ -449,7 +449,6 @@
   }
 
   #factBanner.show { display: block; animation: bannerPop 0.3s ease; }
-  @media (max-height: 660px) { #factBanner { display: none !important; } }
 
 
   @keyframes bannerPop { from { opacity: 0; transform: translateY(6px); } }
@@ -465,9 +464,9 @@
 
   /* Game Screen */
   #gameScreen {
-    padding: 8px 12px 10px;
+    padding: 12px 16px 12px;
     justify-content: flex-start;
-    gap: 5px;
+    gap: 9px;
   }
 
   .top-bar {
@@ -738,7 +737,7 @@
   .player-area {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 10px;
   }
 
   .action-bar {
@@ -770,16 +769,20 @@
     aspect-ratio: 78 / 114;
   }
   @media (min-width: 900px) {
-    #handWrap { width: 100%; max-width: 680px; margin: 0 auto; }
+    #handWrap { width: 100%; max-width: 760px; margin: 0 auto; }
     #gameScreen > #factBanner { order: 3; }
     #gameScreen > .table-center { order: 4; }
     #gameScreen > .player-area { order: 5; }
   }
 
+  #handWrap::before, #handWrap::after { content: ''; position: absolute; top: 10px; bottom: 10px; width: 26px; pointer-events: none; z-index: 6; }
+  #handWrap::before { left: 0; background: linear-gradient(90deg, rgba(4,8,20,0.9), rgba(4,8,20,0)); }
+  #handWrap::after { right: 0; background: linear-gradient(270deg, rgba(4,8,20,0.9), rgba(4,8,20,0)); }
+
   @media (min-width: 900px) {
-    #gameScreen { padding: 16px 26px 14px; gap: 10px; }
-    .table-center { gap: 12px; }
-    .status-pill { margin: 4px auto; }
+    #gameScreen { padding: 22px 32px 18px; gap: 15px; }
+    .table-center { gap: 16px; }
+    .status-pill { margin: 10px auto; }
     .hand-scroll { padding: 16px 14px 12px; }
   }
 
@@ -845,7 +848,7 @@
 
   #pauseOverlay { background: rgba(2, 6, 23, 0.97); backdrop-filter: blur(26px); -webkit-backdrop-filter: blur(26px); }
 
-  #turnTimerWrap { width: min(340px, 72%); height: 5px; background: rgba(15, 23, 42, 0.65); border-radius: 999px; overflow: hidden; margin: 2px auto 0; display: none; flex-shrink: 0; position: relative; z-index: 41; }
+  #turnTimerWrap { width: min(340px, 72%); height: 6px; background: rgba(15, 23, 42, 0.65); border-radius: 999px; overflow: hidden; margin: 8px auto 2px; display: none; flex-shrink: 0; position: relative; z-index: 41; }
   #turnTimerFill { height: 100%; width: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--ra, #38bdf8), var(--ra2, #6366f1)); transition: width 0.25s linear; }
   #turnTimerWrap.urgent #turnTimerFill { background: #f97316; }
 
@@ -2037,81 +2040,8 @@ function sfx(name) {
     else if (name === 'deal') tone(300, 0.05, 0, 'triangle', 0.06);
   } catch (e) {}
 }
-let calloutQueue = [];
-let calloutSpeaking = false;
-let pumpScheduled = false;
-let pumpGuard = null;
-function sayCallout(text) {
-  if (!soundOn) return;
-  try {
-    if (!('speechSynthesis' in window)) return;
-    if (calloutQueue.length && calloutQueue[calloutQueue.length - 1] === text) return;
-    if (calloutQueue.length >= 2) calloutQueue.shift();
-    calloutQueue.push(text);
-    pumpCallouts();
-  } catch (e) {}
-}
-function pumpCallouts() {
-  if (calloutSpeaking || pumpScheduled) return;
-  const next = calloutQueue.shift();
-  if (next === undefined) return;
-  const clip = (typeof CALLOUT_AUDIO !== 'undefined') && CALLOUT_AUDIO[next];
-  if (clip) {
-    calloutSpeaking = true;
-    try {
-      var au = new Audio(clip);
-      au.volume = 1;
-      au.onended = function () { calloutSpeaking = false; setTimeout(pumpCallouts, 150); };
-      au.onerror = au.onended;
-      au.play();
-    } catch (e) { calloutSpeaking = false; setTimeout(pumpCallouts, 150); }
-    return;
-  }
-  calloutSpeaking = true;
-  pumpScheduled = true;
-  setTimeout(function () {
-    pumpScheduled = false;
-    let attempt = 0;
-    // breathing space: let the game settle before a line starts so every line comes out whole
-    const trySpeak = function () {
-      if (!calloutSpeaking) return;
-      attempt++;
-      let started = false;
-      try {
-        try { if (speechSynthesis.paused) speechSynthesis.resume(); } catch (e) {}
-        const u = new SpeechSynthesisUtterance(next);
-        u.rate = 0.98; u.volume = 1; u.pitch = 1.02;
-        const vs = speechSynthesis.getVoices();
-        const v = vs.find(x => /^en/i.test(x.lang) && /nigeria|\bng\b/i.test(x.lang + ' ' + (x.name || ''))) ||
-          vs.find(x => /^en/i.test(x.lang) && /google/i.test(x.name || '')) ||
-          vs.find(x => /^en/i.test(x.lang)) || null;
-        if (v) u.voice = v;
-        const done = function () {
-          if (!calloutSpeaking) return;
-          calloutSpeaking = false;
-          clearTimeout(pumpGuard);
-          setTimeout(pumpCallouts, 300);
-        };
-        u.onend = done;
-        u.onerror = done;
-        u.onstart = function () { started = true; };
-        pumpGuard = setTimeout(function () {
-          if (!calloutSpeaking) return;
-          if (!started && attempt < 2) {
-            try { speechSynthesis.cancel(); } catch (e) {}
-            setTimeout(trySpeak, 120);
-            return;
-          }
-          calloutSpeaking = false;
-          pumpCallouts();
-        }, 1600 + next.length * 90);
-        speechSynthesis.speak(u);
-        try { if (speechSynthesis.paused) speechSynthesis.resume(); } catch (e) {}
-      } catch (e) { calloutSpeaking = false; pumpCallouts(); }
-    };
-    trySpeak();
-  }, 260);
-}
+/* v73: spoken voice callouts removed; sound effects only */
+function sayCallout(text) { return; }
 
 function toggleSound() {
   soundOn = !soundOn;
@@ -2273,7 +2203,7 @@ function applyPlayMultiCard(seat, cardIds, chosenSuit, saidLast) {
   if (cardIds.length === 1) return applyPlayCard(seat, cardIds[0], chosenSuit, saidLast);
   const cards = [];
   for (let k = 0; k < cardIds.length; k++) {
-    const c = player.hand.find(x => x.id === cardIds[k]);
+    const c = player.hand.find(x => String(x.id) === String(cardIds[k]));
     if (!c) return;
     cards.push(c);
   }
@@ -2457,12 +2387,14 @@ function onCardClick(cardId) {
       render();
       return;
     }
-    if (card.suit === 'whot' || multiPick.length >= 4) return;
+    const pickEl = findHandCardEl(cardId);
+    if (card.suit === 'whot') { flashUnplayable(pickEl, "Whot can't join a multiple drop"); return; }
+    if (multiPick.length >= 4) { flashUnplayable(pickEl, 'Up to four cards in one drop'); return; }
     if (multiPick.length === 0) {
-      if (!isPlayable(card, topDiscard(), state.requestedSuit)) return;
+      if (!isPlayable(card, topDiscard(), state.requestedSuit)) { flashUnplayable(pickEl, cardReason(card)); return; }
     } else {
       const first = state.players[seat].hand.find(c => String(c.id) === String(multiPick[0]));
-      if (!first || card.num !== first.num) return;
+      if (!first || card.num !== first.num) { flashUnplayable(pickEl, 'Pick the same number to drop together'); return; }
     }
     multiPick.push(cardId);
     render();
@@ -2785,7 +2717,7 @@ function render(wiggleDiscard = false, bounceDraw = false) {
     cardEl.style.zIndex = idx;
     const oldBadge = cardEl.querySelector('.multi-badge');
     if (oldBadge) oldBadge.remove();
-    if (multiMode && multiPick.indexOf(c.id) !== -1) {
+    if (multiMode && multiPick.indexOf(String(c.id)) !== -1) {
       cardEl.classList.add('multi-picked');
       const badge = document.createElement('span');
       badge.className = 'multi-badge';
@@ -3414,36 +3346,8 @@ function applyRollTransform(handEl, animate) {
 function reconcileRollHand(handEl, forcedEl) {
   applyFanHand(handEl);
 }
-function beltWrap(handEl) {
-  if (!handEl || handEl.dataset.belt !== '2') return;
-  if (handEl.classList.contains('dragging')) return;
-  const half = Math.round(handEl.scrollWidth / 2);
-  if (half <= 0) return;
-  if (handEl.scrollLeft >= half) handEl.scrollLeft -= half;
-  else if (handEl.scrollLeft < 60) handEl.scrollLeft += half;
-}
-function syncBelt(handEl) {
-  if (!handEl) return;
-  const wasDoubled = handEl.dataset.belt === '2';
-  const prevLeft = handEl.scrollLeft || 0;
-  Array.prototype.slice.call(handEl.querySelectorAll('[data-belt2]')).forEach(function (el) { el.remove(); });
-  handEl.dataset.belt = '1';
-  if (!handEl.children.length || handEl.scrollWidth <= handEl.clientWidth + 1) return;
-  const kids = Array.prototype.slice.call(handEl.children);
-  kids.forEach(function (k) {
-    const realId = (k.getAttribute('data-id') || '').replace(/:b2$/, '');
-    if (!realId) return;
-    const c = k.cloneNode(true);
-    c.setAttribute('data-belt2', '1');
-    c.setAttribute('data-id', realId + ':b2');
-    c.setAttribute('aria-hidden', 'true');
-    c.onclick = function () { onCardClick(realId); };
-    handEl.appendChild(c);
-  });
-  handEl.dataset.belt = '2';
-  const half = Math.round(handEl.scrollWidth / 2);
-  if (!wasDoubled) handEl.scrollLeft = Math.min(prevLeft + half, Math.max(0, handEl.scrollWidth - handEl.clientWidth));
-}
+function beltWrap(handEl) { /* v73: belt doubling removed */ return; }
+function syncBelt(handEl) { /* v73: belt doubling removed; the hand is one straight scrollable row */ return; }
 (function bindRollSwipes() {
   const handEl = document.getElementById('handContainer');
   if (!handEl) return;
@@ -3454,8 +3358,8 @@ function syncBelt(handEl) {
   handEl.addEventListener('pointerdown', e => {
     dragActive = false; dragPid = null; dragDist = 0;
     window.__whotDragged = false;
-    if (handEl.scrollWidth <= handEl.clientWidth + 1 || e.pointerType === 'touch') return;
-    stopGlide();
+    if (handEl.scrollWidth <= handEl.clientWidth + 1) return;
+    if (e.pointerType === 'mouse') stopGlide();
     dragPid = e.pointerId; dragStartX = e.clientX; dragStartScroll = handEl.scrollLeft; dragActive = false;
     lastMoveX = e.clientX; lastMoveT = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now(); moveVel = 0;
   });
@@ -3476,6 +3380,7 @@ function syncBelt(handEl) {
     if (!dragActive && dragDist < 8) return;
     dragActive = true;
     window.__whotDragged = true;
+    if (e.pointerType !== 'mouse') return;
     handEl.classList.add('dragging');
     handEl.scrollLeft = dragStartScroll - dx;
     const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
@@ -3488,7 +3393,8 @@ function syncBelt(handEl) {
     if (!dragActive) return;
     dragActive = false;
     handEl.classList.remove('dragging');
-    if (e.pointerType === 'mouse') { beltWrap(handEl); return; }
+    if (e.pointerType !== 'mouse') return;
+    beltWrap(handEl);
     const v = -moveVel;
     if (Math.abs(v) < 0.35) { beltWrap(handEl); return; }
     let vel = v * 16;
@@ -3561,6 +3467,8 @@ function renderTimerFill(leftMs) {
 function tickTurnTimer() {
   if (actionLocked()) { turnDeadline = Math.max(turnDeadline, Math.max(dealUntil, busyUntil) + 1500); renderTimerFill(turnDeadline - Date.now()); return; }
   if (multiMode) { renderTimerFill(TURN_SECONDS * 1000); return; }
+  const botNow = state && state.players ? state.players[state.turn] : null;
+  if (botNow && botNow.isBot) { renderTimerFill(TURN_SECONDS * 1000); return; }
   const left = turnDeadline - Date.now();
   if (left <= 0) {
     stopTurnTimer();
