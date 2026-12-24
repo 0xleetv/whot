@@ -1486,7 +1486,7 @@ function setPassCount(n, btn) {
   btn.classList.add('active');
 }
 
-function createInitialState(playersConfig) {
+function createInitialState(playersConfig, dealerSeat) {
   multiMode = false;
   multiPick = [];
   multiArmedTurn = null;
@@ -1509,8 +1509,13 @@ function createInitialState(playersConfig) {
     first = deck.pop();
   }
   const houseGeneral = first.num === 14;
+  const dealerIsHouse = (dealerSeat === null || dealerSeat === undefined);
+  const startSeat = dealerIsHouse ? 0 : dealerSeat;
   if (houseGeneral) {
-    for (let hp = 0; hp < players.length; hp++) { players[hp].hand.push(deck.pop()); }
+    for (let hp = 0; hp < players.length; hp++) {
+      if (!dealerIsHouse && hp === dealerSeat) continue;
+      players[hp].hand.push(deck.pop());
+    }
   }
   const carriedWins = carryWins ? carryWins.map(w => w || 0) : null;
   carryWins = null;
@@ -1518,7 +1523,7 @@ function createInitialState(playersConfig) {
     players,
     draw: deck,
     discard: [first],
-    turn: 0,
+    turn: startSeat,
     requestedSuit: null,
     pendingPenalty: 0,
     penaltyNum: null,
@@ -1526,8 +1531,10 @@ function createInitialState(playersConfig) {
     lastMultiCount: null,
     drawnPlayableCardId: null,
     message: houseGeneral
-      ? 'General market! Everyone picks 1. ' + (players[0].name === 'You' ? 'Your turn' : players[0].name + "'s turn")
-      : message: `${players[0].name === 'You' ? 'Your turn' : players[0].name + "'s turn"}`,
+      ? (dealerIsHouse
+        ? 'General market! Everyone picks 1. ' + (players[startSeat].name === 'You' ? 'Your turn' : players[startSeat].name.replace(' (Bot)', '') + "'s turn")
+        : players[startSeat].name.replace(' (Bot)', '') + ' shares: 14! Everyone else picks 1. ' + (players[startSeat].name === 'You' ? 'Your turn' : players[startSeat].name.replace(' (Bot)', '') + "'s turn"))
+      : (players[startSeat].name === 'You' ? 'Your turn' : players[startSeat].name + "'s turn"),
     winner: null,
     lastFact: null,
     wins: carriedWins || players.map(() => 0),
@@ -1537,6 +1544,7 @@ function createInitialState(playersConfig) {
 
 let roomCapacity = 4;
 let carryWins = null;
+let pendingDealerSeat = null;
 function setRoomSize(n, btn) {
   roomCapacity = n;
   document.querySelectorAll('#onlinePanel .count-pill').forEach(b => b.classList.remove('active'));
@@ -1609,7 +1617,8 @@ function startSolo() {
     { name: 'Ada (Bot)', isBot: true },
     { name: 'Tunde (Bot)', isBot: true },
     { name: 'Zainab (Bot)', isBot: true }
-  ]);
+  ], pendingDealerSeat);
+  pendingDealerSeat = null;
   document.getElementById('modeBadge').textContent = 'Solo vs Bots';
   lastCardPressedForTurn = false;
   showScreen('gameScreen');
@@ -1623,7 +1632,8 @@ function startSolo1() {
   state = createInitialState([
     { name: getAlias() || 'You', isBot: false },
     { name: 'Ada (Bot)', isBot: true }
-  ]);
+  ], pendingDealerSeat);
+  pendingDealerSeat = null;
   document.getElementById('modeBadge').textContent = '1 vs 1';
   lastCardPressedForTurn = false;
   showScreen('gameScreen');
@@ -1642,7 +1652,8 @@ function startPassAndPlay() {
   while (configs.length < roomCapacity) {
     configs.push({ name: botNames[b++], isBot: true });
   }
-  state = createInitialState(configs);
+  state = createInitialState(configs, pendingDealerSeat);
+  pendingDealerSeat = null;
   mySeat = 0;
   lastCardPressedForTurn = false;
   document.getElementById('modeBadge').textContent = 'Pass & Play';
@@ -1701,6 +1712,7 @@ function rematch() {
   document.getElementById('resultOverlay').classList.remove('active');
   if (state && state.wins && !((state.wins[state.winner] || 0) >= 5)) carryWins = state.wins.slice();
   else carryWins = null;
+  pendingDealerSeat = (state && state.winner !== null && state.winner !== undefined) ? state.winner : null;
   if (mode === 'solo') startSolo();
   else if (mode === 'pass') startPassAndPlay();
   else if (mode === 'online') {
@@ -2441,7 +2453,8 @@ function hostStartOnlineGame() {
     configs.push({ seat: configs.length, name: `Bot ${b++}`, isBot: true, peerId: null });
   }
   mySeat = 0;
-  state = createInitialState(configs);
+  state = createInitialState(configs, pendingDealerSeat);
+  pendingDealerSeat = null;
   document.getElementById('modeBadge').textContent = `Room ${roomCode}`;
   showScreen('gameScreen');
   broadcastState();
