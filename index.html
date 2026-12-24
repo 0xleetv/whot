@@ -1765,7 +1765,7 @@ function startRoomTicker() {
     if (state) { stopRoomTicker(); updateCloseRoomBtn(); return; }
     if (lobbyPlayers.length >= roomCapacity) { stopRoomTicker(); return; }
     window._lbN = (window._lbN || 0) + 1;
-    if (window._lbN % 4 === 0) broadcastLobby();
+    if (window._lbN % 8 === 0) broadcastLobby();
     const left = Math.max(0, roomDeadline - Date.now());
     if (left <= 0) {
       stopRoomTicker();
@@ -2823,7 +2823,7 @@ var RESUME_KEY = 'whot0x-resume-v1';
 const MQTT_URLS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
 const MQTT_PREFIX = 'whot0xv1/';
 let mqttCli = null, mqttReady = false, previewMqtt = null, myJoinId = null;
-let joinedSeat = false, joinGuardTimer = null, previewTimer = null;
+let joinedSeat = false, joinGuardTimer = null, previewTimer = null, joinRetryTimer = null;
 let hostWatchdogTimer = null;
 function safeParse(t) { try { return JSON.parse(t); } catch (e) { return null; } }
 function loadMQTT(cb) {
@@ -2843,7 +2843,7 @@ function mqttConnect(opts, onOk, onFail, timeoutMs) {
   const to = setTimeout(function () { if (!opts._done) { opts._done = true; onFail('timeout'); } }, timeoutMs || 13000);
   const cli = mqtt.connect(MQTT_URLS[myIdx], {
     clientId: opts.clientId, clean: true, connectTimeout: 9000,
-    reconnectPeriod: 4000, keepalive: 30,
+    reconnectPeriod: 4000, keepalive: 120,
     will: opts.will || undefined
   });
   cli.on('connect', function () { console.log('WHOTDBG mqtt connected ' + MQTT_URLS[myIdx] + ' id=' + opts.clientId); if (!opts._done) { opts._done = true; clearTimeout(to); onOk(cli); } });
@@ -2877,6 +2877,7 @@ function teardownMqtt() {
   if (mqttCli) { try { mqttCli.end(true); } catch (e) {} mqttCli = null; }
   mqttReady = false; myJoinId = null; joinedSeat = false;
   if (joinGuardTimer) { clearTimeout(joinGuardTimer); joinGuardTimer = null; }
+  if (joinRetryTimer) { clearInterval(joinRetryTimer); joinRetryTimer = null; }
 }
 function onHostAction(m) {
   console.log('WHOTDBG host action type=' + (m && m.type) + ' from=' + (m && m.from));
@@ -2888,7 +2889,7 @@ function onHostAction(m) {
   }
   if (m.type === 'join') {
     const dup = lobbyPlayers.find(function (q) { return q.peerId === m.from; });
-    if (dup) { publishEvt({ type: 'welcome', seat: dup.seat, lobbyPlayers: lobbyPlayers, secondsLeft: Math.max(0, Math.round((roomDeadline - Date.now()) / 1000)) }, m.from); return; }
+    if (dup) { publishEvt({ type: 'welcome', seat: dup.seat, lobbyPlayers: lobbyPlayers, secondsLeft: Math.max(0, Math.round((roomDeadline - Date.now()) / 1000)) }, m.from); if (state) { console.log('WHOTDBG host dup join re-push state to=' + m.from); mqttPub(MQTT_PREFIX + roomCode + '/state', { type: 'state', state: state }, false); } return; }
     if (state) { publishEvt({ type: 'inGame' }, m.from); return; }
     if (lobbyPlayers.length >= roomCapacity) { publishEvt({ type: 'roomFull' }, m.from); return; }
     const seat = lobbyPlayers.length;
@@ -3002,7 +3003,15 @@ function joinOnlineRoom() {
         if (!m) { console.log('WHOTDBG joiner parse fail'); return; }
         if (topic === stTopic) {
           if (m.type === 'state') {
-            if (!joinedSeat) { setJoinCard('<span style="color:#fbbf24;">The game already started. Ask the host for a fresh room.</span>'); return; }
+            if (!joinedSeat) {
+              const meP = m.state && m.state.players ? m.state.players.find(function (p) { return p && p.peerId === myJoinId; }) : null;
+              if (meP) {
+                console.log('WHOTDBG joiner self-join from state seat=' + meP.seat);
+                joinedSeat = true; mySeat = meP.seat; mode = 'online';
+                if (joinGuardTimer) { clearTimeout(joinGuardTimer); joinGuardTimer = null; }
+                if (joinRetryTimer) { clearInterval(joinRetryTimer); joinRetryTimer = null; }
+              } else { setJoinCard('<span style="color:#fbbf24;">The game already started. Ask the host for a fresh room.</span>'); return; }
+            }
             if (joinGuardTimer) { clearTimeout(joinGuardTimer); joinGuardTimer = null; }
             handleClientMessage(m);
           }
@@ -3016,6 +3025,14 @@ function joinOnlineRoom() {
       });
       cli.on('connect', setup);
       setup();
+      if (joinRetryTimer) clearInterval(joinRetryTimer);
+      joinRetryTimer = setInterval(function () {
+        try {
+          if (joinedSeat || !mqttCli) { if (joinRetryTimer) { clearInterval(joinRetryTimer); joinRetryTimer = null; } return; }
+          console.log('WHOTDBG joiner retry join');
+          cli.publish(actTopic, JSON.stringify({ type: 'join', from: myJoinId, name: myName }), { qos: 1 }, function (err) { if (err) console.log('WHOTDBG joiner retry pub err=' + String(err)); });
+        } catch (e) {}
+      }, 2500);
       if (cli._pingT) clearInterval(cli._pingT);
       cli._pingT = setInterval(function () {
         try {
@@ -3029,7 +3046,7 @@ function joinOnlineRoom() {
           setJoinStatus('Still cannot reach the room. Ask the host for a fresh code.');
           teardownMqtt();
         }
-      }, 16000);
+      }, 30000);
     };
     if (previewMqtt && previewMqtt._code === code) {
       const c = previewMqtt; previewMqtt = null;
@@ -3213,6 +3230,7 @@ function handleClientMessage(data) {
     joinedSeat = true;
     mode = 'online';
     if (joinGuardTimer) { clearTimeout(joinGuardTimer); joinGuardTimer = null; }
+    if (joinRetryTimer) { clearInterval(joinRetryTimer); joinRetryTimer = null; }
     mySeat = data.seat;
     lobbyPlayers = data.lobbyPlayers;
     renderLobby();
