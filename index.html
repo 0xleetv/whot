@@ -547,13 +547,6 @@
     text-transform: uppercase;
   }
 
-  .card.playable {
-    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35), 0 0 0 2px #f59e0b;
-  }
-
-  .card.unplayable {
-    opacity: 0.62;
-  }
 
   /* Pure CSS Suit Shapes */
   .shape {
@@ -685,9 +678,6 @@
     z-index: 20 !important;
   }
 
-  .hand-card.playable {
-    transform: translateY(-6px);
-  }
 
   .overlay {
     position: fixed;
@@ -939,9 +929,6 @@
     box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5), 0 1px 0 rgba(255, 255, 255, 0.16) inset;
   }
 
-  .card.playable {
-    box-shadow: 0 12px 30px rgba(37, 99, 235, 0.6), 0 0 0 2px #60a5fa, 0 1px 0 rgba(255, 255, 255, 0.2) inset;
-  }
 
   .btn {
     box-shadow: 0 4px 18px rgba(2, 6, 23, 0.4);
@@ -2587,7 +2574,7 @@ function applyFanHand(handEl) {
   if (n === 0) { handOverflowing = false; lastHandCount = 0; handEl.classList.remove('overflow'); handEl.scrollLeft = 0; return; }
   const h0 = kids[0].offsetHeight || 124;
   kids.forEach((el) => {
-    const liftNow = el.classList.contains('playable') ? -14 : 0;
+    const liftNow = 0;
     el.style.transform = 'translateY(' + liftNow + 'px) rotate(0deg)';
     el.style.opacity = '';
   });
