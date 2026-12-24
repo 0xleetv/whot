@@ -237,7 +237,11 @@
 
   @media (min-width: 900px) and (min-height: 600px) {
     #menuScreen { padding: 26px 34px 20px; }
+    #menuScreen .menu-card { max-width: 620px; width: 100%; }
+    #menuScreen .mode-stack { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    #menuScreen .mode-stack .btn { width: 100%; }
     #menuScreen .btn { padding: 17px 22px; font-size: 18px; border-radius: 16px; }
+    #menuScreen .alias-row .input { font-size: 16px; padding: 15px 16px; }
     .mode-stack { gap: 12px; }
     .sub-panel { padding: 16px; }
     .input { padding: 13px 14px; font-size: 15px; }
@@ -899,7 +903,7 @@
 
   @media (min-width: 640px) {
     .card { width: clamp(82px, 13.4vh, 94px); height: clamp(118px, 19vh, 136px); }
-    .card.pile-card { width: clamp(96px, 15.8vh, 112px); height: clamp(140px, 22.8vh, 162px); }
+    .card.pile-card { width: clamp(72px, 15.8vh, 120px); height: clamp(104px, 22.8vh, 172px); }
   }
 
   .mini-backs {
@@ -1085,6 +1089,9 @@
 .dup-chip .dup-num { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 800; color: #f5c542; }
 .dup-chip .dup-count { position: absolute; top: -5px; right: -5px; min-width: 16px; height: 16px; border-radius: 999px; background: #f5c542; color: #1a1206; font-size: 10px; font-weight: 800; display: flex; align-items: center; justify-content: center; padding: 0 4px; border: 1.5px solid rgba(10,16,29,0.6); }
 .hand-card.dup-flash { box-shadow: 0 0 0 2.5px #f5c542, 0 0 14px rgba(245,197,66,0.65) !important; }
+  @media (min-width: 900px) {
+    .hand-scroll .hand-card { width: min(calc((100% + 100px) / 7), 15vh); }
+  }
 </style>
 </head>
 <body>
@@ -1112,7 +1119,7 @@
         <button class="btn btn-primary" onclick="startSolo()">Solo vs 3 Bots</button>
         <button class="btn" onclick="startSolo1()">1 vs 1 (You vs Bot)</button>
         <button class="btn" onclick="toggleSubPanel('passPanel')">Pass &amp; Play (2 to 4 Players)</button>
-        <button class="btn" onclick="toggleSubPanel('onlinePanel')">Online Room (PeerJS)</button>
+        <button class="btn" onclick="toggleSubPanel('onlinePanel')">Online Room</button>
       </div>
 
       <div class="export-row">
@@ -1753,9 +1760,11 @@ function setBotsFill(v, btn) {
 function startRoomTicker() {
   stopRoomTicker();
   roomTicker = setInterval(function () {
-    if (!isHost || mode !== 'online' || !peer) { stopRoomTicker(); return; }
+    if (!isHost || mode !== 'online' || !mqttCli) { stopRoomTicker(); return; }
     if (state) { stopRoomTicker(); updateCloseRoomBtn(); return; }
     if (lobbyPlayers.length >= roomCapacity) { stopRoomTicker(); return; }
+    window._lbN = (window._lbN || 0) + 1;
+    if (window._lbN % 4 === 0) broadcastLobby();
     const left = Math.max(0, roomDeadline - Date.now());
     if (left <= 0) {
       stopRoomTicker();
@@ -1789,9 +1798,13 @@ function closeOnlineRoom(quiet) {
   stopRoomTicker();
   const w = document.getElementById('onlineWaiting');
   if (w) w.style.display = 'none';
-  try { clientConns.forEach(c => c.conn.send({ type: 'hostClosed' })); } catch (e) {}
-  try { if (peer) peer.destroy(); } catch (e) {}
-  peer = null; hostConn = null; clientConns = []; isHost = false;
+  if (mqttReady) {
+    clientConns.forEach(c => { if (c.peerId) publishEvt({ type: 'hostClosed' }, c.peerId); });
+    try { mqttCli.publish(MQTT_PREFIX + roomCode + '/lobby', '', { qos: 1, retain: true }); } catch (e) {}
+    try { mqttCli.publish(MQTT_PREFIX + roomCode + '/state', '', { qos: 1, retain: true }); } catch (e) {}
+  }
+  teardownMqtt();
+  hostConn = null; clientConns = []; isHost = false;
   if (!quiet) setToast('Room closed.');
   leaveToMenu();
 }
@@ -1817,7 +1830,7 @@ function copyRoomCode() {
 function updateCloseRoomBtn() {
   const lobbyBtn = document.getElementById('closeLobbyBtn');
   const gameBtn = document.getElementById('closeRoomBtn');
-  if (lobbyBtn) lobbyBtn.style.display = (!state && mode === 'online' && isHost && lobbyPlayers.filter(p => !p.isBot && p.peerId !== (peer && peer.id)).length === 0) ? 'block' : 'none';
+  if (lobbyBtn) lobbyBtn.style.display = (!state && mode === 'online' && isHost && lobbyPlayers.filter(p => !p.isBot && p.peerId && p.peerId !== 'host').length === 0) ? 'block' : 'none';
   if (gameBtn) gameBtn.style.display = (state && mode === 'online' && isHost && clientConns.length === 0) ? 'inline-block' : 'none';
 }
 let carryWins = null;
@@ -1936,12 +1949,14 @@ function leaveToMenu() {
   document.getElementById('shapeOverlay').classList.remove('active');
   document.getElementById('resultOverlay').classList.remove('active');
   document.getElementById('pauseOverlay').classList.remove('active');
-  if (peer) {
-    try { peer.destroy(); } catch (e) {}
-    peer = null;
+  if (mode === 'online' && myJoinId && mqttCli) {
+    try { mqttCli.publish(MQTT_PREFIX + roomCode + '/act', JSON.stringify({ type: 'leave', from: myJoinId, seat: mySeat }), { qos: 1 }); } catch (e) {}
   }
+  teardownMqtt();
   clientConns = [];
   hostConn = null;
+  state = null;
+  try { localStorage.removeItem(RESUME_KEY); } catch (e) {}
   showScreen('menuScreen');
 }
 
@@ -2613,6 +2628,7 @@ function cardHTML(card, extraClass = '') {
 }
 
 function render(wiggleDiscard = false, bounceDraw = false) {
+  if (state && mode && mode !== 'online') { try { localStorage.setItem(RESUME_KEY, JSON.stringify({ v: 1, mode: mode, state: state })); } catch (e) {} }
   if (multiMode && (!state || state.turn !== multiArmedTurn)) { multiMode = false; multiPick = []; multiArmedTurn = null; }
   if (!state) return;
   const dealing = dealUntil > Date.now();
@@ -2796,49 +2812,125 @@ function spawnConfetti() {
   }
 }
 
-/* Online Room (PeerJS) */
-function loadPeerJS(cb) {
-  if (window.Peer) return cb();
-  const s = document.createElement('script');
-  s.src = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
-  s.onload = cb;
-  s.onerror = () => {
-    document.getElementById('onlineStatus').textContent = 'Could not load PeerJS (check internet). Solo & Pass and Play work offline!';
+/* Online Room (relay transport: carrier-proof, no peer-to-peer needed) */
+var RESUME_KEY = 'whot0x-resume-v1';
+const MQTT_URLS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+const MQTT_PREFIX = 'whot0xv1/';
+let mqttCli = null, mqttReady = false, previewMqtt = null, myJoinId = null;
+let joinedSeat = false, joinGuardTimer = null, previewTimer = null;
+function safeParse(t) { try { return JSON.parse(t); } catch (e) { return null; } }
+function loadMQTT(cb) {
+  if (window.mqtt) { cb(); return; }
+  const sc = document.createElement('script');
+  sc.src = 'mqtt.min.js';
+  sc.onload = cb;
+  sc.onerror = function () {
+    const st = document.getElementById('onlineStatus');
+    if (st) st.textContent = 'Could not load the online engine. Check internet and try again.';
+    mode = 'menu'; isHost = false;
   };
-  document.head.appendChild(s);
+  document.head.appendChild(sc);
 }
-
+function mqttConnect(opts, onOk, onFail, timeoutMs) {
+  const myIdx = opts.urlIdx || 0;
+  const to = setTimeout(function () { if (!opts._done) { opts._done = true; onFail('timeout'); } }, timeoutMs || 13000);
+  const cli = mqtt.connect(MQTT_URLS[myIdx], {
+    clientId: opts.clientId, clean: true, connectTimeout: 9000,
+    reconnectPeriod: 4000, keepalive: 30,
+    will: opts.will || undefined
+  });
+  cli.on('connect', function () { if (!opts._done) { opts._done = true; clearTimeout(to); onOk(cli); } });
+  cli.on('error', function () {
+    if (opts._done) return;
+    opts._done = true; clearTimeout(to);
+    try { cli.end(true); } catch (e) {}
+    if (myIdx + 1 < MQTT_URLS.length) {
+      mqttConnect({ clientId: opts.clientId, will: opts.will, urlIdx: myIdx + 1 }, onOk, onFail, timeoutMs);
+    } else onFail('no-route');
+  });
+  return cli;
+}
+function mqttPub(topic, obj, retain) {
+  try { mqttCli.publish(topic, JSON.stringify(obj), { qos: 1, retain: !!retain }); } catch (e) {}
+}
+function publishEvt(msg, toId) {
+  if (toId) msg = Object.assign({ to: toId }, msg);
+  mqttPub(MQTT_PREFIX + roomCode + '/evt', msg, false);
+}
 function genCode() {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let out = '';
-  for (let i = 0; i < 6; i++) out += chars[Math.floor(Math.random() * chars.length)];
-  return out;
+  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let c = '';
+  for (let i = 0; i < 6; i++) c += A[Math.floor(Math.random() * A.length)];
+  return c;
 }
-
-const ICE_SERVERS = [
-  { urls: 'stun:stun.l.google.com:19302' },
-  { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
-  { urls: 'turn:openrelay.metered.ca:80?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' },
-  { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
-  { urls: 'turn:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' }
-];
-const PEER_OPTS = { config: { iceServers: ICE_SERVERS } };
+function teardownMqtt() {
+  if (mqttCli) { try { mqttCli.end(true); } catch (e) {} mqttCli = null; }
+  mqttReady = false; myJoinId = null; joinedSeat = false;
+  if (joinGuardTimer) { clearTimeout(joinGuardTimer); joinGuardTimer = null; }
+}
+function onHostAction(m) {
+  if (!m || !m.type) return;
+  if (m.type === 'preview') {
+    const sl = (typeof roomDeadline === 'number' && roomDeadline > 0) ? Math.max(0, Math.round((roomDeadline - Date.now()) / 1000)) : 0;
+    publishEvt({ type: state ? 'inGame' : 'lobbyInfo', count: lobbyPlayers.length, capacity: roomCapacity, hostName: (lobbyPlayers[0] || {}).name || 'Host', secondsLeft: sl }, m.from);
+    return;
+  }
+  if (m.type === 'join') {
+    const dup = lobbyPlayers.find(function (q) { return q.peerId === m.from; });
+    if (dup) { publishEvt({ type: 'welcome', seat: dup.seat, lobbyPlayers: lobbyPlayers, secondsLeft: Math.max(0, Math.round((roomDeadline - Date.now()) / 1000)) }, m.from); return; }
+    if (state) { publishEvt({ type: 'inGame' }, m.from); return; }
+    if (lobbyPlayers.length >= roomCapacity) { publishEvt({ type: 'roomFull' }, m.from); return; }
+    const seat = lobbyPlayers.length;
+    lobbyPlayers.push({ seat: seat, name: m.name || ('Player ' + (seat + 1)), isBot: false, peerId: m.from });
+    clientConns.push({ peerId: m.from, conn: null, seat: seat });
+    publishEvt({ type: 'welcome', seat: seat, lobbyPlayers: lobbyPlayers, secondsLeft: Math.max(0, Math.round((roomDeadline - Date.now()) / 1000)) }, m.from);
+    broadcastLobby(); renderLobby(); updateCloseRoomBtn();
+    return;
+  }
+  if (m.type === 'leave') {
+    const p = lobbyPlayers.find(function (q) { return q.peerId === m.from; });
+    if (p) handlePlayerLeave(p.seat);
+    return;
+  }
+  if (m.type === 'action') {
+    if (m.action === 'play') applyPlayCard(m.seat, m.cardId, m.chosenSuit, m.saidLast);
+    else if (m.action === 'playMulti') applyPlayMultiCard(m.seat, m.cardIds, m.chosenSuit, m.saidLast);
+    else if (m.action === 'draw') applyDrawCard(m.seat);
+    return;
+  }
+  if (m.type === 'rematchRequest') { hostStartOnlineGame(); return; }
+}
 function createOnlineRoom() {
   mode = 'online';
   isHost = true;
   document.getElementById('onlineLobby').style.display = 'block';
-  document.getElementById('onlineStatus').textContent = 'Connecting to PeerJS...';
-  loadPeerJS(() => {
+  document.getElementById('onlineStatus').textContent = 'Connecting to the room service...';
+  loadMQTT(function () {
     roomCode = genCode();
     const myName = (document.getElementById('onlineName').value || 'Host').trim();
-    peer = new Peer(`whot0x-${roomCode}`, PEER_OPTS);
-    peer.on('open', () => {
+    const lobbyTopic = MQTT_PREFIX + roomCode + '/lobby';
+    const actTopic = MQTT_PREFIX + roomCode + '/act';
+    mqttConnect({
+      clientId: 'whot0x-h-' + Math.random().toString(36).slice(2, 10),
+      will: { topic: lobbyTopic, payload: JSON.stringify({ type: 'roomClosed' }), qos: 1, retain: true }
+    }, function (cli) {
+      mqttCli = cli; mqttReady = true;
+      const setup = function () {
+        try { cli.subscribe(actTopic, { qos: 1 }); } catch (e) {}
+        if (isHost && state) { mqttPub(MQTT_PREFIX + roomCode + '/state', { type: 'state', state: state }, true); return; }
+        if (isHost) mqttPub(lobbyTopic, { type: 'lobbyInfo', count: lobbyPlayers.length, capacity: roomCapacity, hostName: (lobbyPlayers[0] || {}).name || 'Host', secondsLeft: Math.max(0, Math.round(((roomDeadline || 0) - Date.now()) / 1000)) }, true);
+      };
+      cli.on('message', function (topic, payload) {
+        if (topic === actTopic) onHostAction(safeParse(payload.toString()));
+      });
+      cli.on('connect', setup);
       document.getElementById('displayRoomCode').textContent = roomCode;
       document.getElementById('onlineStatus').textContent = 'Share this code with friends. Empty seats become bots.';
       document.getElementById('startOnlineBtn').style.display = 'block';
-      lobbyPlayers = [{ seat: 0, name: myName, isBot: false, peerId: peer.id }];
+      lobbyPlayers = [{ seat: 0, name: myName, isBot: false, peerId: 'host' }];
       renderLobby();
       roomDeadline = Date.now() + 180000;
+      setup();
       startRoomTicker();
       updateCloseRoomBtn();
       showScreen('gameScreen');
@@ -2847,123 +2939,122 @@ function createOnlineRoom() {
       document.getElementById('onlineCountdown').textContent = 'Join window: 1:30';
       document.getElementById('cancelWaitBtn').style.display = 'block';
       if (w) w.style.display = 'flex';
-    });
-    peer.on('connection', conn => {
-      conn.on('data', data => handleHostMessage(conn, data));
-      conn.on('close', () => handlePeerDisconnect(conn.peer));
-    });
-    peer.on('error', err => {
-      document.getElementById('onlineStatus').textContent = 'Peer error: ' + err.type;
+    }, function () {
+      document.getElementById('onlineStatus').textContent = 'Could not reach the room service. Check internet and try again.';
+      mode = 'menu'; isHost = false;
     });
   });
 }
-
 function joinOnlineRoom() {
   const code = (document.getElementById('joinCodeInput').value || '').trim().toUpperCase();
-  if (!code) return;
-  mode = 'online';
-  isHost = false;
-  roomCode = code;
-  document.getElementById('onlineLobby').style.display = 'block';
-  document.getElementById('displayRoomCode').textContent = code;
-  if (previewConn && previewConn.open) {
-    hostConn = previewConn;
-    peer = previewPeer;
-    previewConn = null; previewPeer = null;
-    setJoinStatus('Joining ' + code + '...');
-    hostConn.send({ type: 'join', name: (document.getElementById('onlineName').value || 'Player').trim() });
-    hostConn.on('close', () => {
-      if (state) { state.message = 'Host disconnected.'; render(); }
-    });
-    return;
-  }
+  if (code.length < 5) { setJoinStatus('Type the host\u2019s code first.'); return; }
   dropPreview();
-  document.getElementById('onlineStatus').textContent = 'Joining room...';
-  loadPeerJS(() => {
-    const myName = (document.getElementById('onlineName').value || 'Player').trim();
-    peer = new Peer(PEER_OPTS);
-    peer.on('open', () => {
-      let joined = false;
-      const joinGuard = setTimeout(function () {
-        if (!joined) {
-          setJoinStatus("Couldn't reach the room. Ask the host for a fresh code.");
-          try { peer.destroy(); } catch (e) {}
-          peer = null; hostConn = null; mode = 'menu'; isHost = false;
+  roomCode = code;
+  const myName = (document.getElementById('onlineName').value || 'Player').trim();
+  myJoinId = 'j' + Math.random().toString(36).slice(2, 10);
+  joinedSeat = false;
+  const actTopic = MQTT_PREFIX + code + '/act';
+  setJoinStatus('Looking for room ' + code + '...');
+  loadMQTT(function () {
+    const finish = function (cli) {
+      mqttCli = cli;
+      const evtTopic = MQTT_PREFIX + code + '/evt';
+      const stTopic = MQTT_PREFIX + code + '/state';
+      const setup = function () {
+        try { cli.subscribe([evtTopic, stTopic, actTopic], { qos: 1 }); } catch (e) {}
+        cli.publish(actTopic, JSON.stringify({ type: 'join', from: myJoinId, name: myName }), { qos: 1 });
+      };
+      cli.on('message', function (topic, payload) {
+        const m = safeParse(payload.toString());
+        if (!m) return;
+        if (topic === stTopic) {
+          if (m.type === 'state') {
+            if (!joinedSeat) { setJoinCard('<span style="color:#fbbf24;">The game already started. Ask the host for a fresh room.</span>'); return; }
+            if (joinGuardTimer) { clearTimeout(joinGuardTimer); joinGuardTimer = null; }
+            handleClientMessage(m);
+          }
+          return;
         }
-      }, 12000);
-      hostConn = peer.connect(`whot0x-${code}`);
-      hostConn.on('open', () => {
-        joined = true;
-        clearTimeout(joinGuard);
-        hostConn.send({ type: 'join', name: myName });
-        setJoinStatus('Connected! Waiting for host to start.');
+        if (topic === evtTopic) {
+          if (m.to && m.to !== myJoinId) return;
+          handleClientMessage(m);
+          return;
+        }
       });
-      hostConn.on('data', data => handleClientMessage(data));
-      hostConn.on('close', () => {
-        if (state) { state.message = 'Host disconnected.'; render(); }
+      cli.on('connect', setup);
+      setup();
+      if (joinGuardTimer) clearTimeout(joinGuardTimer);
+      joinGuardTimer = setTimeout(function () {
+        if (!joinedSeat) {
+          setJoinStatus('Still cannot reach the room. Ask the host for a fresh code.');
+          teardownMqtt();
+        }
+      }, 16000);
+    };
+    if (previewMqtt && previewMqtt._code === code) {
+      const c = previewMqtt; previewMqtt = null;
+      try { clearTimeout(c._guard); } catch (e) {}
+      finish(c);
+    } else {
+      mqttConnect({
+        clientId: 'whot0x-j-' + myJoinId,
+        will: { topic: actTopic, payload: JSON.stringify({ type: 'leave', from: myJoinId }), qos: 1, retain: false }
+      }, finish, function () {
+        setJoinStatus('Could not reach the room service. Check internet and try again.');
       });
-    });
-    peer.on('error', err => {
-      clearTimeout(joinGuard);
-      setJoinStatus(err.type === 'peer-unavailable'
-        ? 'Room not found. The code may have expired.'
-        : 'Could not join: ' + err.type);
-    });
+    }
   });
-}
-
-let previewConn = null, previewPeer = null, previewTimer = null;
-function dropPreview() {
-  try { if (previewConn) previewConn.close(); } catch (e) {}
-  try { if (previewPeer) previewPeer.destroy(); } catch (e) {}
-  previewConn = null; previewPeer = null;
 }
 function previewRoomCode() {
   if (previewTimer) clearTimeout(previewTimer);
   previewTimer = setTimeout(function () {
     const code = (document.getElementById('joinCodeInput').value || '').trim().toUpperCase();
-    if (previewConn || previewPeer) dropPreview();
+    if (previewMqtt && previewMqtt._code === code) return;
     if (code.length < 5) {
+      dropPreview();
       const st0 = document.getElementById('onlineStatus');
       if (st0 && st0.textContent.indexOf('Room active') === 0) st0.textContent = '';
       return;
     }
+    dropPreview();
     setJoinCard('<span style="color:#93c5fd;">Looking for room ' + code + '...</span>');
-    loadPeerJS(() => {
-      previewPeer = new Peer(PEER_OPTS);
-      previewPeer.on('error', (err) => {
-        if (!previewPeer) return;
-        const t = err && err.type ? err.type : 'error';
-        setJoinCard('<span style="color:#fbbf24;">' + (t === 'peer-unavailable' ? 'Room not found. The code may have expired.' : 'Cannot reach the room right now (' + t + '). Try again.') + '</span>');
-        dropPreview();
-      });
-      previewPeer.on('open', () => {
-        const conn = previewPeer.connect('whot0x-' + code);
-        const cNote = setTimeout(function () {
-          if (!previewConn) setJoinCard('<span style="color:#93c5fd;">Still connecting... mobile networks can take a few seconds.</span>');
+    loadMQTT(function () {
+      mqttConnect({ clientId: 'whot0x-p-' + Math.random().toString(36).slice(2, 10) }, function (cli) {
+        cli._code = code; previewMqtt = cli;
+        const lobbyTopic = MQTT_PREFIX + code + '/lobby';
+        const stTopic = MQTT_PREFIX + code + '/state';
+        cli.subscribe([lobbyTopic, stTopic], { qos: 1 });
+        let saw = false;
+        cli.on('message', function (topic, payload) {
+          const m = safeParse(payload.toString()); if (!m) return;
+          if (topic === stTopic) {
+            if (m.type === 'state') { saw = true; setJoinCard('<span style="color:#fbbf24;">The game already started. Ask the host for a fresh room.</span>'); }
+            return;
+          }
+          if (m.type === 'roomClosed') { saw = true; setJoinCard('<span style="color:#fbbf24;">Room closed. Get a fresh code.</span>'); return; }
+          if (m.type === 'lobbyInfo') {
+            saw = true;
+            const mm = Math.floor((m.secondsLeft || 0) / 60), ss = String((m.secondsLeft || 0) % 60).padStart(2, '0');
+            setJoinCard('<b>' + m.count + ' of ' + m.capacity + ' seats filled</b> \u00b7 Room of ' + m.capacity + '<br>Host: ' + (m.hostName || 'Host') + ' \u00b7 Join window: ' + mm + ':' + ss + '<br><span style="color:#93c5fd;">Tap Join to take your seat.</span>');
+          }
+        });
+        cli._guard = setTimeout(function () {
+          if (!saw && previewMqtt === cli) { setJoinCard('<span style="color:#fbbf24;">Still cannot reach the room. Check the code, or ask the host for a fresh one.</span>'); dropPreview(); }
         }, 9000);
-        const cGuard = setTimeout(function () {
-          if (!previewConn) { setJoinCard('<span style="color:#fbbf24;">Still cannot reach the room. Check the code, or ask the host for a fresh one.</span>'); dropPreview(); }
-        }, 20000);
-        conn.on('open', () => { clearTimeout(cNote); clearTimeout(cGuard); previewConn = conn; conn.send({ type: 'preview' }); });
-        conn.on('data', (data) => handleClientMessage(data));
-        conn.on('close', () => {
-          if (!previewPeer) return;
-          clearTimeout(cNote);
-          setJoinCard('<span style="color:#fbbf24;">Room closed. Get a fresh code.</span>');
-          dropPreview();
-        });
-        conn.on('error', () => {
-          if (!previewPeer) return;
-          clearTimeout(cNote);
-          clearTimeout(cGuard);
-          setJoinCard('<span style="color:#fbbf24;">Could not reach the room. Try the code again.</span>');
-          dropPreview();
-        });
+      }, function () {
+        setJoinCard('<span style="color:#fbbf24;">Could not reach the room service right now. Try again.</span>');
       });
     });
   }, 600);
 }
+function dropPreview() {
+  if (previewMqtt) {
+    try { clearTimeout(previewMqtt._guard); } catch (e) {}
+    try { previewMqtt.end(true); } catch (e) {}
+    previewMqtt = null;
+  }
+}
+
 function setJoinCard(html) {
   const card = document.getElementById('joinPreviewCard');
   if (card) { card.innerHTML = html; card.style.display = 'block'; }
@@ -3058,17 +3149,23 @@ function hostStartOnlineGame() {
 }
 
 function broadcastLobby() {
-  clientConns.forEach(c => c.conn.send({ type: 'lobby', lobbyPlayers, secondsLeft: Math.max(0, Math.round((roomDeadline - Date.now()) / 1000)) }));
+  if (!mqttReady) return;
+  const sl = Math.max(0, Math.round((roomDeadline - Date.now()) / 1000));
+  mqttPub(MQTT_PREFIX + roomCode + '/lobby', { type: 'lobbyInfo', count: lobbyPlayers.length, capacity: roomCapacity, hostName: (lobbyPlayers[0] || {}).name || 'Host', secondsLeft: sl }, true);
+  lobbyPlayers.forEach(function (p) { if (p.peerId && p.peerId !== 'host') publishEvt({ type: 'lobby', lobbyPlayers: lobbyPlayers, secondsLeft: sl }, p.peerId); });
 }
 function broadcastState() {
-  clientConns.forEach(c => c.conn.send({ type: 'state', state }));
+  if (!mqttReady) return;
+  mqttPub(MQTT_PREFIX + roomCode + '/state', { type: 'state', state: state }, true);
 }
 function sendToHost(msg) {
-  if (hostConn && hostConn.open) hostConn.send(msg);
+  if (mqttCli) { try { mqttCli.publish(MQTT_PREFIX + roomCode + '/act', JSON.stringify(Object.assign({ from: myJoinId }, msg)), { qos: 1 }); } catch (e) {} }
 }
 
 function handleClientMessage(data) {
   if (data.type === 'welcome') {
+    joinedSeat = true;
+    if (joinGuardTimer) { clearTimeout(joinGuardTimer); joinGuardTimer = null; }
     mySeat = data.seat;
     lobbyPlayers = data.lobbyPlayers;
     renderLobby();
@@ -3443,7 +3540,23 @@ updateWinsUI();
     window.addEventListener('orientationchange', fitScreen);
     fitScreen();
   })();
-  (function bindTapDebug() {
+  (function bootRestore() {
+  try {
+    const sv = JSON.parse(localStorage.getItem(RESUME_KEY) || 'null');
+    if (sv && sv.mode && sv.mode !== 'online' && sv.state && sv.state.players && sv.state.players.length &&
+        (sv.state.winner === null || sv.state.winner === undefined)) {
+      state = sv.state; mode = sv.mode; justDealt = true; dealUntil = 0; busyUntil = 0;
+      document.getElementById('modeBadge').textContent = mode === 'solo' ? 'Solo' : (mode === 'solo1' ? '1 vs 1' : 'Pass & Play');
+      showScreen('gameScreen');
+      try { reconcileTurnTimer(); } catch (e) {}
+      try { maybeScheduleBot(); } catch (e) {}
+      render();
+      return;
+    }
+  } catch (e) {}
+  try { localStorage.removeItem(RESUME_KEY); } catch (e) {}
+})();
+(function bindTapDebug() {
     try {
       if (location.search.indexOf('debug=1') === -1) return;
       var el = document.createElement('div');
