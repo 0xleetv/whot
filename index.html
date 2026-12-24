@@ -1571,24 +1571,32 @@ function createInitialState(playersConfig, dealerSeat) {
       players[hp].hand.push(deck.pop());
     }
   }
+  let openerPenalty = 0, openerPenaltyNum = null, openerSkip = false;
+  if (first.num === 2) { openerPenalty = 2; openerPenaltyNum = 2; }
+  else if (first.num === 5) { openerPenalty = 3; openerPenaltyNum = 5; }
+  else if (first.num === 1) { openerSkip = true; }
+  const turnSeat = openerSkip ? (startSeat + 1) % players.length : startSeat;
+  const starterName = players[turnSeat].name === 'You' ? 'Your turn' : players[turnSeat].name.replace(' (Bot)', '') + "'s turn";
+  let startMsg = starterName;
+  if (openerPenalty === 2) startMsg = 'Pick two on the table. ' + starterName;
+  else if (openerPenalty === 3) startMsg = 'Pick three on the table. ' + starterName;
+  else if (openerSkip) startMsg = 'Hold on. ' + starterName;
+  else if (houseGeneral && dealerIsHouse) startMsg = 'General market! ' + starterName;
+  else if (houseGeneral) startMsg = players[dealerSeat].name.replace(' (Bot)', '') + ' shares: 14! ' + starterName;
   const carriedWins = carryWins ? carryWins.map(w => w || 0) : null;
   carryWins = null;
   return {
     players,
     draw: deck,
     discard: [first],
-    turn: startSeat,
+    turn: turnSeat,
     requestedSuit: null,
-    pendingPenalty: 0,
-    penaltyNum: null,
+    pendingPenalty: openerPenalty,
+    penaltyNum: openerPenaltyNum,
     freeAfterOne: null,
     lastMultiCount: null,
     drawnPlayableCardId: null,
-    message: houseGeneral
-      ? (dealerIsHouse
-        ? 'General market! ' + (players[startSeat].name === 'You' ? 'Your turn' : players[startSeat].name.replace(' (Bot)', '') + "'s turn")
-        : players[startSeat].name.replace(' (Bot)', '') + ' shares: 14! ' + (players[startSeat].name === 'You' ? 'Your turn' : players[startSeat].name.replace(' (Bot)', '') + "'s turn"))
-      : (players[startSeat].name === 'You' ? 'Your turn' : players[startSeat].name + "'s turn"),
+    message: startMsg,
     winner: null,
     lastFact: null,
     wins: carriedWins || players.map(() => 0),
@@ -2183,6 +2191,7 @@ function hasMultiPair() {
 }
 
 function onCardClick(cardId) {
+  cardId = String(cardId).replace(/:b2$/, '');
   if (!isMyTurn() || actionLocked()) return;
   if (!isMyTurn()) return;
   const seat = activeHumanSeat();
@@ -2306,8 +2315,10 @@ function maybeScheduleBot() {
     }, 900);
     const lockRemain = Math.max(0, Math.max(dealUntil, busyUntil) - Date.now());
     botTimer = setTimeout(() => {
+      const curNow = state && state.players[state.turn];
+      if (!curNow || !curNow.isBot) return;
       const rem = Math.max(0, Math.max(dealUntil, busyUntil) - Date.now());
-      if (rem > 0) { botTimer = setTimeout(() => runBotTurn(state.turn), rem + 400); return; }
+      if (rem > 0) { botTimer = setTimeout(() => { const p = state && state.players[state.turn]; if (p && p.isBot) runBotTurn(state.turn); }, rem + 400); return; }
       runBotTurn(state.turn);
     }, lockRemain + 1200 + Math.floor(Math.random() * 1700));
   }
@@ -2315,6 +2326,7 @@ function maybeScheduleBot() {
 
 function runBotTurn(seat) {
   const bot = state.players[seat];
+  if (!bot || !bot.isBot) return;
   const top = topDiscard();
   if (state.pendingPenalty > 0) {
     const ids = bot.hand.filter(c => c.num === state.penaltyNum).map(c => c.id);
@@ -2344,6 +2356,7 @@ function runBotTurn(seat) {
     pool = playable;
   }
   const chosen = pool[Math.floor(Math.random() * pool.length)];
+  if (!isPlayable(chosen, topDiscard(), state.requestedSuit)) { applyDrawCard(seat); return; }
   let calledSuit = null;
   if (chosen.suit === 'whot') {
     const counts = {};
@@ -2518,6 +2531,7 @@ function render(wiggleDiscard = false, bounceDraw = false) {
     if (c.id === state.drawnPlayableCardId) forcedEl = cardEl;
   });
   reconcileRollHand(handEl, forcedEl);
+  syncBelt(handEl);
 
   if (state.winner !== null) showResultModal();
 }
@@ -2815,26 +2829,33 @@ function reconcileRollHand(handEl, forcedEl) {
   applyFanHand(handEl);
 }
 function beltWrap(handEl) {
-  if (!handEl || !handEl.classList.contains('overflow')) return;
-  const kids = handEl.children;
-  const n = kids.length;
-  if (n < 3) return;
-  const pitch = kids[1].offsetLeft - kids[0].offsetLeft;
-  if (!(pitch > 0)) return;
-  const max = handEl.scrollWidth - handEl.clientWidth;
-  if (max < pitch * 2) return;
-  let guard = 0;
-  while (handEl.scrollLeft > max - pitch && handEl.scrollLeft <= max && guard++ < n + 4) {
-    handEl.appendChild(kids[0]);
-    handEl.scrollLeft -= pitch;
-    if (handEl.scrollLeft < 0) handEl.scrollLeft = 0;
-  }
-  guard = 0;
-  while (handEl.scrollLeft < pitch && handEl.scrollLeft >= 0 && guard++ < n + 4) {
-    handEl.insertBefore(kids[kids.length - 1], kids[0]);
-    handEl.scrollLeft += pitch;
-    if (handEl.scrollLeft > max) handEl.scrollLeft = max;
-  }
+  if (!handEl || handEl.dataset.belt !== '2') return;
+  const half = Math.round(handEl.scrollWidth / 2);
+  if (half <= 0) return;
+  if (handEl.scrollLeft >= half) handEl.scrollLeft -= half;
+  else if (handEl.scrollLeft < 60) handEl.scrollLeft += half;
+}
+function syncBelt(handEl) {
+  if (!handEl) return;
+  const wasDoubled = handEl.dataset.belt === '2';
+  const prevLeft = handEl.scrollLeft || 0;
+  Array.prototype.slice.call(handEl.querySelectorAll('[data-belt2]')).forEach(function (el) { el.remove(); });
+  handEl.dataset.belt = '1';
+  if (!handEl.children.length || handEl.scrollWidth <= handEl.clientWidth + 1) return;
+  const kids = Array.prototype.slice.call(handEl.children);
+  kids.forEach(function (k) {
+    const realId = (k.getAttribute('data-id') || '').replace(/:b2$/, '');
+    if (!realId) return;
+    const c = k.cloneNode(true);
+    c.setAttribute('data-belt2', '1');
+    c.setAttribute('data-id', realId + ':b2');
+    c.setAttribute('aria-hidden', 'true');
+    c.onclick = function () { onCardClick(realId); };
+    handEl.appendChild(c);
+  });
+  handEl.dataset.belt = '2';
+  const half = Math.round(handEl.scrollWidth / 2);
+  if (!wasDoubled) handEl.scrollLeft = Math.min(prevLeft + half, Math.max(0, handEl.scrollWidth - handEl.clientWidth));
 }
 (function bindRollSwipes() {
   const handEl = document.getElementById('handContainer');
@@ -2873,7 +2894,7 @@ function beltWrap(handEl) {
     const step = function () {
       handEl.scrollLeft += vel;
       vel *= 0.94;
-      const atEdge = handEl.scrollLeft <= 0 || handEl.scrollLeft >= maxS;
+      const atEdge = handEl.dataset.belt !== '2' && (handEl.scrollLeft <= 0 || handEl.scrollLeft >= maxS);
       if (Math.abs(vel) < 0.5 || atEdge) { glideRaf = null; return; }
       glideRaf = requestAnimationFrame(step);
     };
