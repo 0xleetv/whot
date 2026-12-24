@@ -47,6 +47,7 @@
     position: relative;
     width: 100%;
     height: 100%;
+    height: 100dvh;
     max-width: none;
     margin: 0;
     display: flex;
@@ -430,10 +431,10 @@
   /* History Banner */
   #factBanner {
     display: none;
-    margin: 0 auto 4px;
+    margin: 2px auto 0;
     width: calc(100% - 8px);
     max-width: 520px;
-    padding: 10px 14px;
+    padding: 7px 12px;
     border-radius: 14px;
     background: rgba(15, 23, 42, 0.95);
     border: 1px solid rgba(96, 165, 250, 0.45);
@@ -444,6 +445,7 @@
   }
 
   #factBanner.show { display: block; animation: bannerPop 0.3s ease; }
+  @media (max-height: 600px) { #factBanner { display: none !important; } }
 
   @keyframes bannerPop { from { opacity: 0; transform: translateY(6px); } }
 
@@ -458,9 +460,9 @@
 
   /* Game Screen */
   #gameScreen {
-    padding: 10px 12px 12px;
-    justify-content: space-between;
-    gap: 8px;
+    padding: 8px 12px 10px;
+    justify-content: flex-start;
+    gap: 5px;
   }
 
   .top-bar {
@@ -480,8 +482,8 @@
 
   .seat {
     flex: 1;
-    max-width: 150px;
-    padding: 8px 10px;
+    max-width: 170px;
+    padding: 6px 9px;
     border-radius: 14px;
     text-align: center;
     transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
@@ -527,12 +529,13 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 12px;
+    gap: 8px;
     min-height: 0;
   }
 
   .status-pill {
-    padding: 7px 14px;
+    margin: 0 auto;
+    padding: 6px 14px;
     border-radius: 999px;
     font-size: 13px;
     font-weight: 700;
@@ -579,8 +582,8 @@
   /* Cards */
   .card {
     position: relative;
-    width: 78px;
-    height: 114px;
+    width: min(78px, 15.6vh);
+    height: min(114px, 17vh);
     border-radius: 12px;
     background: var(--card-bg);
     color: var(--card-ink);
@@ -596,8 +599,8 @@
   }
 
   .card.pile-card {
-    width: 92px;
-    height: 134px;
+    width: min(92px, 18.2vh);
+    height: min(134px, 20vh);
   }
 
   .card.back {
@@ -747,7 +750,6 @@
     display: flex;
     align-items: flex-end;
     justify-content: center;
-    min-height: 146px;
     scrollbar-width: none;
   }
 
@@ -804,7 +806,7 @@
 
   #pauseOverlay { background: rgba(2, 6, 23, 0.97); backdrop-filter: blur(26px); -webkit-backdrop-filter: blur(26px); }
 
-  #turnTimerWrap { width: 100%; height: 5px; background: rgba(15, 23, 42, 0.65); border-radius: 999px; overflow: hidden; margin: 10px 0 0; display: none; }
+  #turnTimerWrap { width: min(340px, 72%); height: 5px; background: rgba(15, 23, 42, 0.65); border-radius: 999px; overflow: hidden; margin: 2px auto 0; display: none; }
   #turnTimerFill { height: 100%; width: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--ra, #38bdf8), var(--ra2, #6366f1)); transition: width 0.25s linear; }
   #turnTimerWrap.urgent #turnTimerFill { background: #f97316; }
 
@@ -884,8 +886,8 @@
 
   @media (min-width: 640px) {
     .hand-card { margin-left: -8px; }
-    .card { width: 86px; height: 124px; }
-    .card.pile-card { width: 102px; height: 146px; }
+    .card { width: clamp(82px, 13.4vh, 94px); height: clamp(118px, 19vh, 136px); }
+    .card.pile-card { width: clamp(96px, 15.8vh, 112px); height: clamp(140px, 22.8vh, 162px); }
   }
 
   .mini-backs {
@@ -1183,8 +1185,9 @@
 
     <div id="opponentsRow" class="opponents"></div>
 
+    <div id="statusPill" class="status-pill glass">Dealing cards...</div>
+
     <div class="table-center">
-      <div id="statusPill" class="status-pill glass">Dealing cards...</div>
       <div class="piles-row">
         <div class="pile-wrap">
           <div id="drawPile" class="card pile-card back" onclick="onDrawClick()"></div>
@@ -1200,9 +1203,9 @@
           Called: <span id="activeSuitIcon"></span> <span id="activeSuitName"></span>
         </div>
       </div>
+      <div id="turnTimerWrap"><div id="turnTimerFill"></div></div>
     </div>
 
-    <div id="turnTimerWrap"><div id="turnTimerFill"></div></div>
   <div id="factBanner">
       <strong>Did you know?</strong>
       <span id="factBannerText"></span>
@@ -2013,9 +2016,10 @@ function pumpCallouts() {
       try {
         try { if (speechSynthesis.paused) speechSynthesis.resume(); } catch (e) {}
         const u = new SpeechSynthesisUtterance(next);
-        u.rate = 1.05; u.volume = 1;
+        u.rate = 0.98; u.volume = 1; u.pitch = 1.02;
         const vs = speechSynthesis.getVoices();
         const v = vs.find(x => /^en/i.test(x.lang) && /nigeria|\bng\b/i.test(x.lang + ' ' + (x.name || ''))) ||
+          vs.find(x => /^en/i.test(x.lang) && /google/i.test(x.name || '')) ||
           vs.find(x => /^en/i.test(x.lang)) || null;
         if (v) u.voice = v;
         const done = function () {
