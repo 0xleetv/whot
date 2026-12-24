@@ -1755,6 +1755,19 @@ function sfx(name) {
   else if (name === 'win') { [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.18, i * 0.12, 'triangle', 0.12)); }
   else if (name === 'deal') tone(300, 0.05, 0, 'triangle', 0.06);
 }
+function sayCallout(text) {
+  if (!soundOn) return;
+  try {
+    if (!('speechSynthesis' in window)) return;
+    const u = new SpeechSynthesisUtterance(text);
+    u.rate = 1.05; u.volume = 1;
+    const vs = speechSynthesis.getVoices();
+    const v = vs.find(v => /en[-_]/i.test(v.lang)) || vs.find(v => /^en/i.test(v.lang));
+    if (v) u.voice = v;
+    speechSynthesis.speak(u);
+  } catch (e) {}
+}
+
 function toggleSound() {
   soundOn = !soundOn;
   document.getElementById('sndBtn').textContent = soundOn ? '🔊' : '🔇';
@@ -1826,7 +1839,7 @@ function finishPlay(seat, card, chosenSuit, leadMsg) {
   if (card.num === 1) {
     advance = 0;
     state.freeAfterOne = seat;
-    sfx('special');
+    sfx('special'); sayCallout('Advance');
     msg += ` Advance! ${player.name} plays again, anything goes, single or double.`;
   } else if (card.num === 2) {
     const victim = nextSeat(seat, 1);
@@ -1835,7 +1848,7 @@ function finishPlay(seat, card, chosenSuit, leadMsg) {
     state.lastDraws = state.lastDraws || [];
     state.lastDraws.push({ seat: victim, n: state.pendingPenalty, k: ++flySeq });
     advance = 1;
-    sfx('special');
+    sfx('special'); sayCallout('Pick two');
     msg += ` ${state.players[victim].name} picks ${state.pendingPenalty}!`;
   } else if (card.num === 5) {
     const victim = nextSeat(seat, 1);
@@ -1844,12 +1857,12 @@ function finishPlay(seat, card, chosenSuit, leadMsg) {
     state.lastDraws = state.lastDraws || [];
     state.lastDraws.push({ seat: victim, n: state.pendingPenalty, k: ++flySeq });
     advance = 1;
-    sfx('special');
+    sfx('special'); sayCallout('Pick three');
     msg += ` ${state.players[victim].name} picks ${state.pendingPenalty}!`;
   } else if (card.num === 8) {
     const victim = nextSeat(seat, 1);
     advance = 2;
-    sfx('special');
+    sfx('special'); sayCallout('All done');
     msg += ` ${state.players[victim].name} is skipped!`;
   } else if (card.num === 14) {
     advance = 0;
@@ -1857,7 +1870,7 @@ function finishPlay(seat, card, chosenSuit, leadMsg) {
     const f = randomFact();
     state.lastFact = f;
     showFactBanner(f);
-    sfx('special');
+    sfx('special'); sayCallout('General market');
     msg += ` General market! Everyone else picks 1, and ${player.name} plays again.`;
   } else if (card.suit === 'whot') {
     const nextSuit = SUITS.includes(chosenSuit) ? chosenSuit : 'circle';
