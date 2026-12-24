@@ -3297,5 +3297,20 @@ updateWinsUI();
   </div>
 </div>
 
+<script>
+  (function () {
+    function fitScreen() {
+      try {
+        var w = Math.max(window.screen.width, 320);
+        var iw = window.innerWidth;
+        if (iw > w * 1.25) document.documentElement.style.zoom = String(iw / w);
+        else document.documentElement.style.zoom = '';
+      } catch (e) {}
+    }
+    window.addEventListener('resize', fitScreen);
+    window.addEventListener('orientationchange', fitScreen);
+    fitScreen();
+  })();
+</script>
 </body>
 </html>
