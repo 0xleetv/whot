@@ -535,8 +535,8 @@
     gap: 2px;
   }
 
-  .card-corner.tl { top: 6px; left: 7px; }
-  .card-corner.br { bottom: 6px; right: 7px; transform: rotate(180deg); }
+  .card-corner.tl { top: 6px; left: 10px; }
+  .card-corner.br { bottom: 9px; right: 10px; transform: rotate(180deg); }
 
   .card-whot-title {
     font-style: italic;
@@ -659,7 +659,7 @@
 
   .hand-card {
     position: relative;
-    margin-left: -18px;
+    margin-left: -10px;
     transform-origin: center bottom;
     transition: transform 0.3s ease, opacity 0.3s ease;
   }
@@ -1746,19 +1746,24 @@ function sfx(name) {
   else if (name === 'deal') tone(300, 0.05, 0, 'triangle', 0.06);
 }
 let currentUtterance = null;
+let calloutGate = null;
 function sayCallout(text) {
   if (!soundOn) return;
   try {
     if (!('speechSynthesis' in window)) return;
     try { speechSynthesis.cancel(); } catch (e) {}
-    const u = new SpeechSynthesisUtterance(text);
-    u.rate = 1.05; u.volume = 1;
-    const vs = speechSynthesis.getVoices();
-    const v = vs.find(x => /^en/i.test(x.lang) && /nigeria|\bng\b/i.test(x.lang + ' ' + (x.name || ''))) ||
-      vs.find(x => /^en/i.test(x.lang)) || null;
-    if (v) u.voice = v;
-    currentUtterance = u;
-    speechSynthesis.speak(u);
+    if (calloutGate) { clearTimeout(calloutGate); calloutGate = null; }
+    calloutGate = setTimeout(function () {
+      calloutGate = null;
+      const u = new SpeechSynthesisUtterance(text);
+      u.rate = 1.05; u.volume = 1;
+      const vs = speechSynthesis.getVoices();
+      const v = vs.find(x => /^en/i.test(x.lang) && /nigeria|\bng\b/i.test(x.lang + ' ' + (x.name || ''))) ||
+        vs.find(x => /^en/i.test(x.lang)) || null;
+      if (v) u.voice = v;
+      currentUtterance = u;
+      speechSynthesis.speak(u);
+    }, 220);
   } catch (e) {}
 }
 
