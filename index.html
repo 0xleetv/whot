@@ -3654,17 +3654,15 @@ function dbgLog(line) {
     __dbgLog.push(String(t.getSeconds()).padStart(2,'0') + '.' + String(Math.floor(t.getMilliseconds()/100)) + ' ' + line);
     if (__dbgLog.length > 12) __dbgLog.shift();
     var el = document.getElementById('dbgStrip');
+    if (!el && document.body && new URLSearchParams(window.location.search).has('debug')) {
+      el = document.createElement('div');
+      el.id = 'dbgStrip';
+      el.style.cssText = 'position:fixed;bottom:0;left:0;right:0;z-index:99;background:rgba(0,0,0,0.85);color:#4ade80;font:10px/14px monospace;padding:3px 6px;white-space:nowrap;overflow:hidden;pointer-events:none;';
+      document.body.appendChild(el);
+    }
     if (el) el.textContent = __dbgLog.join('  |  ');
   } catch (e) {}
 }
-try {
-  if (new URLSearchParams(window.location.search).has('debug')) {
-    var _ds = document.createElement('div');
-    _ds.id = 'dbgStrip';
-    _ds.style.cssText = 'position:fixed;bottom:0;left:0;right:0;z-index:99;background:rgba(0,0,0,0.85);color:#4ade80;font:10px/14px monospace;padding:3px 6px;white-space:nowrap;overflow:hidden;pointer-events:none;';
-    document.body.appendChild(_ds);
-  }
-} catch (e) {}
 (function bootRestore() {
   try {
     const sv = JSON.parse(localStorage.getItem(RESUME_KEY) || 'null');
