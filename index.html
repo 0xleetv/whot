@@ -2635,6 +2635,14 @@ function genCode() {
   return out;
 }
 
+const ICE_SERVERS = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turn:openrelay.metered.ca:80?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turn:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' }
+];
+const PEER_OPTS = { config: { iceServers: ICE_SERVERS } };
 function createOnlineRoom() {
   mode = 'online';
   isHost = true;
@@ -2643,7 +2651,7 @@ function createOnlineRoom() {
   loadPeerJS(() => {
     roomCode = genCode();
     const myName = (document.getElementById('onlineName').value || 'Host').trim();
-    peer = new Peer(`whot0x-${roomCode}`);
+    peer = new Peer(`whot0x-${roomCode}`, PEER_OPTS);
     peer.on('open', () => {
       document.getElementById('displayRoomCode').textContent = roomCode;
       document.getElementById('onlineStatus').textContent = 'Share this code with friends. Empty seats become bots.';
@@ -2693,7 +2701,7 @@ function joinOnlineRoom() {
   document.getElementById('onlineStatus').textContent = 'Joining room...';
   loadPeerJS(() => {
     const myName = (document.getElementById('onlineName').value || 'Player').trim();
-    peer = new Peer();
+    peer = new Peer(PEER_OPTS);
     peer.on('open', () => {
       let joined = false;
       const joinGuard = setTimeout(function () {
@@ -2742,7 +2750,7 @@ function previewRoomCode() {
     }
     setJoinCard('<span style="color:#93c5fd;">Looking for room ' + code + '...</span>');
     loadPeerJS(() => {
-      previewPeer = new Peer();
+      previewPeer = new Peer(PEER_OPTS);
       previewPeer.on('error', (err) => {
         if (!previewPeer) return;
         const t = err && err.type ? err.type : 'error';
