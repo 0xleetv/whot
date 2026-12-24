@@ -151,6 +151,17 @@
     padding: 24px 16px;
   }
 
+  #menuScreen.panel-open {
+    align-items: flex-start;
+    justify-content: flex-start;
+    padding-top: 18px;
+  }
+
+  #menuScreen.panel-open .menu-card {
+    margin-top: 6px;
+    margin-bottom: 24px;
+  }
+
   .menu-card {
     width: 100%;
     max-width: 440px;
@@ -1558,6 +1569,11 @@ function toggleSubPanel(id) {
   document.getElementById('passPanel').style.display = 'none';
   document.getElementById('onlinePanel').style.display = 'none';
   if (!showing) el.style.display = 'block';
+  const menu = document.getElementById('menuScreen');
+  if (menu) {
+    menu.classList.toggle('panel-open', !showing);
+    if (!showing) requestAnimationFrame(() => el.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  }
 }
 function setPassCount(n, btn) {
   passHumanCount = n;
@@ -2658,7 +2674,7 @@ function createOnlineRoom() {
       document.getElementById('startOnlineBtn').style.display = 'block';
       lobbyPlayers = [{ seat: 0, name: myName, isBot: false, peerId: peer.id }];
       renderLobby();
-      roomDeadline = Date.now() + 90000;
+      roomDeadline = Date.now() + 120000;
       startRoomTicker();
       updateCloseRoomBtn();
       showScreen('gameScreen');
