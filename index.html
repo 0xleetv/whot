@@ -2196,8 +2196,8 @@ function onCardClick(cardId) {
 function onMultiClick() {
   if (!isMyTurn()) return;
   if (actionLocked()) return;
-  if (state.drawnPlayableCardId !== null) return;
   if (!multiMode) {
+    if (state.drawnPlayableCardId !== null) return;
     multiMode = true;
     multiPick = [];
     multiArmedTurn = state.turn;
@@ -2354,6 +2354,7 @@ function cardHTML(card, extraClass = '') {
 }
 
 function render(wiggleDiscard = false, bounceDraw = false) {
+  if (multiMode && (!state || state.turn !== multiArmedTurn)) { multiMode = false; multiPick = []; multiArmedTurn = null; }
   if (!state) return;
   const dealing = dealUntil > Date.now();
   const viewSeat = mySeat;
@@ -2711,7 +2712,8 @@ function applyFanHand(handEl) {
     if (a > 96) a = 96 + (a - 96) * 0.25;
     if (a < -96) a = -96 - (-a - 96) * 0.25;
     el.style.transformOrigin = '50% ' + oy + '%';
-    el.style.transform = 'rotate(' + a + 'deg)';
+    const liftNow = ((multiMode || el.classList.contains('playable')) && Math.abs(a) > 40) ? -52 : 0;
+    el.style.transform = 'translateY(' + liftNow + 'px) rotate(' + a + 'deg)';
     const deep = Math.abs(a);
     el.style.opacity = deep > 68 ? String(Math.max(0, 1 - (deep - 68) / 26)) : '';
     const drop = (oy / 100 * h0 - h0 / 2) * (1 - Math.cos(deep * Math.PI / 180));
