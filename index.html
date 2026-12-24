@@ -2322,8 +2322,11 @@ function hasMultiPair() {
   });
 }
 
+let lastTapId = null, lastTapAt = 0;
 function onCardClick(cardId) {
   cardId = String(cardId).replace(/:b2$/, '');
+  if (cardId === lastTapId && Date.now() - lastTapAt < 350) return;
+  lastTapId = cardId; lastTapAt = Date.now();
   if (!isMyTurn() || actionLocked()) return;
   if (!isMyTurn()) return;
   const seat = activeHumanSeat();
@@ -3148,6 +3151,14 @@ function syncBelt(handEl) {
     stopGlide();
     dragPid = e.pointerId; dragStartX = e.clientX; dragStartScroll = handEl.scrollLeft; dragActive = false;
     lastMoveX = e.clientX; lastMoveT = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now(); moveVel = 0;
+  });
+  handEl.addEventListener('pointerup', e => {
+    if (dragActive) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const t = e.target;
+    const el = t && t.closest ? t.closest('[data-id]') : null;
+    if (!el || !el.classList || !el.classList.contains('card')) return;
+    onCardClick(String(el.getAttribute('data-id')));
   });
   handEl.addEventListener('pointermove', e => {
     if (dragPid === null || e.pointerId !== dragPid) return;
