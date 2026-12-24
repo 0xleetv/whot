@@ -649,6 +649,9 @@
   .hand-scroll {
     width: 100%;
     overflow-x: auto;
+    overflow-y: hidden;
+    touch-action: pan-x;
+    -webkit-overflow-scrolling: touch;
     padding: 16px 10px 8px;
     display: flex;
     align-items: flex-end;
@@ -659,16 +662,7 @@
 
   .hand-scroll::-webkit-scrollbar { display: none; }
 
-  .hand-scroll.roll-mode {
-    overflow-x: auto;
-    overflow-y: hidden;
-    touch-action: pan-x;
-    justify-content: flex-start;
-    -webkit-overflow-scrolling: touch;
-  }
-  .hand-scroll.roll-snap { transition: none !important; }
-  .roll-hint { display: none; text-align: center; font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: #64748b; margin-top: 2px; }
-  .hand-scroll.roll-mode + .roll-hint { display: block; }
+  .hand-scroll.overflow { justify-content: flex-start; }
 
   .hand-card {
     position: relative;
@@ -682,7 +676,7 @@
   @keyframes flipIn { from { transform: rotateY(-85deg); opacity: 0.35; } }
   .cback { position: absolute; inset: 0; background: linear-gradient(145deg, #7f1d1d, #b91c1c); border-radius: inherit; display: flex; align-items: center; justify-content: center; box-shadow: inherit; }
   .cback i { font-style: italic; font-weight: 800; color: rgba(255,255,255,0.92); font-size: 20px; letter-spacing: 0.1em; }
-  .hand-scroll.roll-drag .hand-card { transition: none !important; }
+  .hand-scroll.dragging .hand-card { transition: none !important; }
 
   .hand-card:first-child { margin-left: 0; }
 
@@ -1098,7 +1092,6 @@
         </div>
       </div>
       <div id="handContainer" class="hand-scroll"></div>
-      <div class="roll-hint">swipe to see more cards</div>
     </div>
   </section>
 </div>
@@ -2648,16 +2641,12 @@ function renderLobby() {
 updateWinsUI();
 
 /* ==================== HAND ROLL (ring model) ==================== */
-function rollThreshold() { return Math.max(4, Math.round((window.innerWidth - 50) / 88)); }
-function rollStep(handEl) {
-  const kids = handEl.children;
-  if (kids.length < 2) return 56;
-  return kids[1].offsetLeft - kids[0].offsetLeft;
-}
+let handOverflowing = false;
+let lastHandCount = 0;
 function applyFanHand(handEl) {
   const kids = Array.prototype.slice.call(handEl.children);
   const n = kids.length;
-  if (n === 0) return;
+  if (n === 0) { handOverflowing = false; lastHandCount = 0; handEl.classList.remove('overflow'); handEl.scrollLeft = 0; return; }
   const h0 = kids[0].offsetHeight || 124;
   kids.forEach((el) => {
     const liftNow = el.classList.contains('playable') ? -14 : 0;
@@ -2665,45 +2654,33 @@ function applyFanHand(handEl) {
     el.style.opacity = '';
   });
   handEl.style.minHeight = Math.round(h0 + 26) + 'px';
+  const overflow = handEl.scrollWidth > handEl.clientWidth + 1;
+  if (!overflow) {
+    handEl.classList.remove('overflow');
+    handEl.scrollLeft = 0;
+  } else {
+    handEl.classList.add('overflow');
+    if (!handOverflowing) {
+      handEl.scrollLeft = Math.round((handEl.scrollWidth - handEl.clientWidth) / 2);
+    } else if (kids.length > lastHandCount) {
+      handEl.scrollLeft = handEl.scrollWidth;
+    }
+  }
+  handOverflowing = overflow;
+  lastHandCount = kids.length;
 }
 function applyRollTransform(handEl, animate) {
   applyFanHand(handEl);
 }
 function reconcileRollHand(handEl, forcedEl) {
-  const len = handEl.children.length;
-  if (len > rollThreshold()) {
-    handEl.classList.add('roll-mode');
-    if (forcedEl && forcedEl.parentNode === handEl) {
-      handEl.insertBefore(forcedEl, handEl.firstChild);
-      handEl.scrollLeft = 0;
-    } else {
-      handEl.scrollLeft = handEl.scrollWidth;
-    }
-    applyFanHand(handEl);
-  } else {
-    handEl.classList.remove('roll-mode');
-    handEl.scrollLeft = 0;
-    applyFanHand(handEl);
-  }
+  applyFanHand(handEl);
 }
-function rollNext() {
-  const handEl = document.getElementById('handContainer');
-  if (!handEl.classList.contains('roll-mode') || handEl.children.length < 2) return;
-  handEl.scrollBy({ left: rollStep(handEl), behavior: 'smooth' });
-}
-function rollPrev() {
-  const handEl = document.getElementById('handContainer');
-  if (!handEl.classList.contains('roll-mode') || handEl.children.length < 2) return;
-  handEl.scrollBy({ left: -rollStep(handEl), behavior: 'smooth' });
-}
-let rollStartX = null;
-let rollStartT = 0;
 (function bindRollSwipes() {
   const handEl = document.getElementById('handContainer');
   if (!handEl) return;
   let dragPid = null, dragStartX = 0, dragStartScroll = 0, dragActive = false;
   handEl.addEventListener('pointerdown', e => {
-    if (!handEl.classList.contains('roll-mode') || e.pointerType === 'touch') return;
+    if (handEl.scrollWidth <= handEl.clientWidth + 1 || e.pointerType === 'touch') return;
     dragPid = e.pointerId; dragStartX = e.clientX; dragStartScroll = handEl.scrollLeft; dragActive = false;
   });
   handEl.addEventListener('pointermove', e => {
@@ -2711,7 +2688,7 @@ let rollStartT = 0;
     const dx = e.clientX - dragStartX;
     if (!dragActive && Math.abs(dx) < 6) return;
     dragActive = true;
-    handEl.classList.add('roll-drag');
+    handEl.classList.add('dragging');
     handEl.scrollLeft = dragStartScroll - dx;
   });
   function endDrag(e) {
@@ -2719,7 +2696,7 @@ let rollStartT = 0;
     dragPid = null;
     if (!dragActive) return;
     dragActive = false;
-    handEl.classList.remove('roll-drag');
+    handEl.classList.remove('dragging');
   }
   handEl.addEventListener('pointerup', endDrag);
   handEl.addEventListener('pointercancel', endDrag);
