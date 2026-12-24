@@ -900,6 +900,27 @@
     justify-content: center;
     z-index: 5;
   }
+  .card.multi-picked, .hand-card.multi-picked {
+    box-shadow: 0 0 0 2px #f59e0b, 0 8px 20px rgba(0, 0, 0, 0.4) !important;
+  }
+  #multiBtn.multi-active { border-color: #f59e0b; color: #f59e0b; }
+
+  .multi-badge {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    min-width: 16px;
+    height: 16px;
+    border-radius: 8px;
+    background: #f59e0b;
+    color: #0f172a;
+    font-size: 10px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 5;
+  }
   .card.multi-picked {
     box-shadow: 0 0 0 2px #f59e0b, 0 8px 20px rgba(0, 0, 0, 0.4);
   }
@@ -1082,6 +1103,7 @@
       <div class="action-bar">
         <div id="mySeatLabel" style="font-size:13px;font-weight:800;">You</div>
         <div class="row">
+          <button id="multiBtn" class="btn btn-sm" onclick="onMultiClick()">Multiple</button>
           <button id="lastCardBtn" class="btn btn-sm last-card-btn" onclick="pressLastCard()">Last card</button>
           <button id="drawBtn" class="btn btn-sm" onclick="onDrawClick()">Draw</button>
         </div>
@@ -1682,7 +1704,7 @@ function startSolo() {
 }
 
 function startSolo1() {
-  mode = 'solo';
+  mode = 'solo1';
   mySeat = 0;
   state = createInitialState([
     { name: getAlias() || 'You', isBot: false },
@@ -1778,6 +1800,7 @@ function rematch() {
   pendingDealerSeat = (state && state.winner !== null && state.winner !== undefined) ? state.winner : null;
   timerLastTurn = null;
   if (mode === 'solo') startSolo();
+  else if (mode === 'solo1') startSolo1();
   else if (mode === 'pass') startPassAndPlay();
   else if (mode === 'online') {
     if (isHost) hostStartOnlineGame();
@@ -1884,7 +1907,7 @@ function applyPlayCard(seat, cardId, chosenSuit, saidLast) {
     state.message = `${player.name} wins the round!`;
     state.lastFact = randomFact();
     state.seq++;
-    if ((mode === 'solo' && seat === 0) || (mode === 'online' && seat === mySeat) || (mode === 'pass' && !player.isBot)) {
+    if (((mode === 'solo' || mode === 'solo1') && seat === 0) || (mode === 'online' && seat === mySeat) || (mode === 'pass' && !player.isBot)) {
       addWin();
     }
     afterStateChange();
@@ -1988,6 +2011,7 @@ function finishPlay(seat, card, chosenSuit, leadMsg) {
 
 function applyPlayMultiCard(seat, cardIds, chosenSuit, saidLast) {
   if (!state || state.winner !== null || state.turn !== seat) return;
+  if (actionLocked()) return;
   const player = state.players[seat];
   if (!Array.isArray(cardIds) || cardIds.length === 0) return;
   if (cardIds.length === 1) return applyPlayCard(seat, cardIds[0], chosenSuit, saidLast);
@@ -2014,7 +2038,7 @@ function applyPlayMultiCard(seat, cardIds, chosenSuit, saidLast) {
     state.message = `${player.name} wins the round!`;
     state.lastFact = randomFact();
     state.seq++;
-    if ((mode === 'solo' && seat === 0) || (mode === 'online' && seat === mySeat) || (mode === 'pass' && !player.isBot)) {
+    if (((mode === 'solo' || mode === 'solo1') && seat === 0) || (mode === 'online' && seat === mySeat) || (mode === 'pass' && !player.isBot)) {
       addWin();
     }
     afterStateChange();
@@ -2117,11 +2141,47 @@ function pressLastCard() {
   render();
 }
 
+function hasMultiPair() {
+  if (!state) return false;
+  const p = state.players[mySeat];
+  if (!p) return false;
+  const top = topDiscard();
+  const groups = {};
+  p.hand.forEach(function (c) {
+    if (c.suit === 'whot') return;
+    (groups[c.num] = groups[c.num] || []).push(c);
+  });
+  return Object.keys(groups).some(function (num) {
+    const g = groups[num];
+    return g.length >= 2 && (Number(num) === top.num || g.some(function (c) { return isPlayable(c, top, state.requestedSuit); }));
+  });
+}
+
 function onCardClick(cardId) {
+  if (!isMyTurn() || actionLocked()) return;
   if (!isMyTurn()) return;
   const seat = activeHumanSeat();
   const card = state.players[seat].hand.find(c => c.id === cardId);
   if (!card) return;
+  if (multiMode) {
+    if (state.drawnPlayableCardId !== null) return;
+    const pos = multiPick.indexOf(cardId);
+    if (pos !== -1) {
+      multiPick.splice(pos, 1);
+      render();
+      return;
+    }
+    if (card.suit === 'whot' || multiPick.length >= 4) return;
+    if (multiPick.length === 0) {
+      if (!isPlayable(card, topDiscard(), state.requestedSuit)) return;
+    } else {
+      const first = state.players[seat].hand.find(c => c.id === multiPick[0]);
+      if (!first || card.num !== first.num) return;
+    }
+    multiPick.push(cardId);
+    render();
+    return;
+  }
   if (!isPlayable(card, topDiscard(), state.requestedSuit)) return;
   if (state.drawnPlayableCardId !== null && card.id !== state.drawnPlayableCardId) return;
 
@@ -2131,6 +2191,42 @@ function onCardClick(cardId) {
     return;
   }
   dispatchPlay(seat, card.id, null, lastCardPressedForTurn);
+}
+
+function onMultiClick() {
+  if (!isMyTurn()) return;
+  if (actionLocked()) return;
+  if (state.drawnPlayableCardId !== null) return;
+  if (!multiMode) {
+    multiMode = true;
+    multiPick = [];
+    multiArmedTurn = state.turn;
+    render();
+    return;
+  }
+  if (multiPick.length === 0) {
+    multiMode = false;
+    render();
+    return;
+  }
+  confirmMulti();
+}
+
+function confirmMulti() {
+  if (multiPick.length === 0) return;
+  const seat = activeHumanSeat();
+  dispatchMulti(seat, multiPick.slice(), null, lastCardPressedForTurn);
+}
+
+function dispatchMulti(seat, cardIds, chosenSuit, saidLast) {
+  multiMode = false;
+  multiPick = [];
+  multiArmedTurn = null;
+  if (mode === 'online' && !isHost) {
+    sendToHost({ type: 'action', action: 'playMulti', seat, cardIds, chosenSuit, saidLast });
+  } else {
+    applyPlayMultiCard(seat, cardIds, chosenSuit, saidLast);
+  }
 }
 
 function chooseWhotShape(suit) {
@@ -2280,7 +2376,25 @@ function render(wiggleDiscard = false, bounceDraw = false) {
   });
 
   const pillEl = document.getElementById('statusPill');
-  pillEl.textContent = state.message;
+  pillEl.textContent = multiMode
+    ? (multiPick.length ? 'Same number only. Tap Drop when ready.' : 'Pick cards of the same number. The first pick must match the pile.')
+    : state.message;
+  const multiBtn = document.getElementById('multiBtn');
+  if (multiBtn) {
+    const canMulti = isMyTurn() && state.drawnPlayableCardId === null && !actionLocked() && hasMultiPair();
+    if (!canMulti) {
+      multiBtn.style.display = 'none';
+    } else {
+      multiBtn.style.display = '';
+      if (!multiMode) {
+        multiBtn.textContent = 'Multiple';
+        multiBtn.classList.remove('multi-active');
+      } else {
+        multiBtn.textContent = multiPick.length ? 'Drop ' + multiPick.length : 'Cancel';
+        multiBtn.classList.add('multi-active');
+      }
+    }
+  }
   reconcileTurnTimer();
   document.getElementById('drawCount').textContent = state.draw.length;
 
@@ -2349,6 +2463,13 @@ function render(wiggleDiscard = false, bounceDraw = false) {
     }
     cardEl.style.animationDelay = '';
     cardEl.style.zIndex = idx;
+    if (multiMode && multiPick.indexOf(c.id) !== -1) {
+      cardEl.classList.add('multi-picked');
+      const badge = document.createElement('span');
+      badge.className = 'multi-badge';
+      badge.textContent = String(multiPick.indexOf(c.id) + 1);
+      cardEl.appendChild(badge);
+    }
     cardEl.onclick = () => onCardClick(c.id);
     if (c.id === state.drawnPlayableCardId) forcedEl = cardEl;
     handEl.appendChild(cardEl);
@@ -2801,7 +2922,7 @@ updateWinsUI();
   <div class="modal glass" style="text-align:left;max-height:82vh;overflow-y:auto;">
     <h2 style="margin:0 0 10px;font-size:22px;">How to play</h2>
     <p style="color:var(--muted);font-size:13px;margin:0 0 8px;"><strong style="color:#e2e8f0;">The goal:</strong> empty your hand first. Match the card on top of the pile, or throw a Whot! 20 and call any card you like.</p>
-    <p style="color:var(--muted);font-size:13px;margin:0 0 8px;"><strong style="color:#e2e8f0;">Special cards:</strong> 1 is advance: you keep playing and anything can follow it. 2 makes the next player pick two and 5 makes them pick three: the cards fly from the market into their hand on their own, then play moves on. 8 skips the next player. 14 is general market: everyone else picks one card, then you play again. 20 is the Whot! wild: you call the shape.</p>
+    <p style="color:var(--muted);font-size:13px;margin:0 0 8px;"><strong style="color:#e2e8f0;">Special cards:</strong> 1 is advance: you keep playing and anything can follow it. 2 makes the next player pick two and 5 makes them pick three: the cards fly from the market into their hand on their own, then play moves on. 8 skips the next player. 14 is general market: everyone else picks one card, then you play again. 20 is the Whot! wild: you call the shape. Tap Multiple to stack same-number cards into one drop.</p>
     <p style="color:var(--muted);font-size:13px;margin:0 0 8px;"><strong style="color:#e2e8f0;">Pass and play:</strong> everyone shares one phone. After each turn the game announces who is next; pass the phone to that player and tap Ready. Their cards stay hidden until they tap.</p>
     <p style="color:var(--muted);font-size:13px;margin:0 0 8px;"><strong style="color:#e2e8f0;">Online room:</strong> one player taps Create room and gets a 4-letter code. Everyone else opens this same link on their own phone, taps Online Room, types the code and taps Join. The host starts the game once everyone is in the lobby.</p>
     <p style="color:var(--muted);font-size:13px;margin:0 0 12px;"><strong style="color:#e2e8f0;">Turn timer:</strong> you get 20 seconds per turn. Run out and the game draws for you and moves on, so nobody stalls.</p>
