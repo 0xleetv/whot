@@ -671,7 +671,9 @@
   .hand-card {
     margin-left: -18px;
     transform-origin: center bottom;
+    transition: transform 0.3s ease, opacity 0.3s ease;
   }
+  .hand-scroll.roll-drag .hand-card { transition: none !important; }
 
   .hand-card:first-child { margin-left: 0; }
 
@@ -2507,8 +2509,8 @@ function renderLobby() {
 
 updateWinsUI();
 
-/* ==================== HAND ROLL ==================== */
-let rollIndex = 0;
+/* ==================== HAND ROLL (ring model) ==================== */
+let rollFloat = 0;
 let rollAnimating = false;
 function rollThreshold() { return Math.max(4, Math.round((window.innerWidth - 50) / 88)); }
 function rollStep(handEl) {
@@ -2520,24 +2522,24 @@ function applyFanHand(handEl) {
   const kids = Array.prototype.slice.call(handEl.children);
   const n = kids.length;
   if (n === 0) return;
-  const phi = n > 1 ? Math.min(6.5, 140 / (n - 1)) : 0;
+  const phi = Math.min(7.2, Math.max(4.6, 150 / Math.max(1, n - 1)));
   const pivotDrop = 160;
   const h0 = kids[0].offsetHeight || 124;
   const oy = Math.round(100 * (1 + pivotDrop / h0));
   const center = (n - 1) / 2;
+  const rolled = handEl.classList.contains('roll-mode') ? rollFloat : 0;
   kids.forEach((el, i) => {
-    const d = i - center;
-    el.style.transform = 'rotate(' + (d * phi) + 'deg)';
+    let a = (i - center - rolled) * phi;
+    if (a > 96) a = 96 + (a - 96) * 0.25;
+    if (a < -96) a = -96 - (-a - 96) * 0.25;
     el.style.transformOrigin = '50% ' + oy + '%';
+    el.style.transform = 'rotate(' + a + 'deg)';
+    const deep = Math.abs(a);
+    el.style.opacity = deep > 68 ? String(Math.max(0, 1 - (deep - 68) / 26)) : '';
   });
 }
 function applyRollTransform(handEl, animate) {
   applyFanHand(handEl);
-  if (!handEl.classList.contains('roll-mode')) { handEl.style.transform = ''; return; }
-  const shift = rollStep(handEl) * rollIndex;
-  if (!animate) handEl.classList.add('roll-snap');
-  handEl.style.transform = `translateX(${-shift}px)`;
-  if (!animate) { void handEl.offsetWidth; handEl.classList.remove('roll-snap'); }
 }
 function reconcileRollHand(handEl, forcedEl) {
   const len = handEl.children.length;
@@ -2545,14 +2547,14 @@ function reconcileRollHand(handEl, forcedEl) {
     handEl.classList.add('roll-mode');
     if (forcedEl && forcedEl.parentNode === handEl) {
       handEl.insertBefore(forcedEl, handEl.firstChild);
-      rollIndex = 0;
+      rollFloat = 0;
     }
-    if (rollIndex >= len) rollIndex = 0;
-    applyRollTransform(handEl, false);
+    const maxRoll = Math.max(0, len - rollThreshold());
+    if (rollFloat > maxRoll) rollFloat = maxRoll;
+    applyFanHand(handEl);
   } else {
     handEl.classList.remove('roll-mode');
-    handEl.style.transform = '';
-    rollIndex = 0;
+    rollFloat = 0;
     applyFanHand(handEl);
   }
 }
@@ -2560,28 +2562,18 @@ function rollNext() {
   const handEl = document.getElementById('handContainer');
   if (!handEl.classList.contains('roll-mode') || rollAnimating || handEl.children.length < 2) return;
   rollAnimating = true;
-  rollIndex++;
-  applyRollTransform(handEl, true);
-  setTimeout(() => {
-    handEl.appendChild(handEl.children[0]);
-    rollIndex = Math.max(0, rollIndex - 1);
-    applyRollTransform(handEl, false);
-    rollAnimating = false;
-  }, 300);
+  const maxRoll = Math.max(0, handEl.children.length - rollThreshold());
+  rollFloat = Math.min(maxRoll, rollFloat + 1);
+  applyFanHand(handEl);
+  setTimeout(() => { rollAnimating = false; }, 300);
 }
 function rollPrev() {
   const handEl = document.getElementById('handContainer');
   if (!handEl.classList.contains('roll-mode') || rollAnimating || handEl.children.length < 2) return;
   rollAnimating = true;
-  const last = handEl.children[handEl.children.length - 1];
-  handEl.insertBefore(last, handEl.firstChild);
-  rollIndex++;
-  applyRollTransform(handEl, false);
-  setTimeout(() => {
-    rollIndex = Math.max(0, rollIndex - 1);
-    applyRollTransform(handEl, true);
-    rollAnimating = false;
-  }, 30);
+  rollFloat = Math.max(0, rollFloat - 1);
+  applyFanHand(handEl);
+  setTimeout(() => { rollAnimating = false; }, 300);
 }
 let rollStartX = null;
 let rollStartT = 0;
@@ -2591,27 +2583,29 @@ let rollStartT = 0;
   let dragPid = null, dragStartX = 0, dragStartRoll = 0, dragActive = false;
   handEl.addEventListener('pointerdown', e => {
     if (!handEl.classList.contains('roll-mode')) return;
-    dragPid = e.pointerId; dragStartX = e.clientX; dragStartRoll = rollIndex; dragActive = false;
+    dragPid = e.pointerId; dragStartX = e.clientX; dragStartRoll = rollFloat; dragActive = false;
   });
   handEl.addEventListener('pointermove', e => {
     if (dragPid === null || e.pointerId !== dragPid) return;
     const dx = e.clientX - dragStartX;
     if (!dragActive && Math.abs(dx) < 10) return;
     dragActive = true;
-    handEl.classList.add('roll-snap');
-    handEl.style.transform = 'translateX(' + (-dragStartRoll * rollStep(handEl) + dx) + 'px)';
+    handEl.classList.add('roll-drag');
+    rollFloat = Math.max(0, dragStartRoll - dx / rollStep(handEl));
+    applyFanHand(handEl);
   });
   function endDrag(e) {
     if (dragPid === null || (e.pointerId !== undefined && e.pointerId !== dragPid)) return;
     dragPid = null;
     if (!dragActive) return;
     dragActive = false;
+    handEl.classList.remove('roll-drag');
     const dx = e.clientX - dragStartX;
     const step = rollStep(handEl);
     let target = Math.round(dragStartRoll - dx / step);
-    target = Math.max(0, Math.min(handEl.children.length - rollThreshold(), target));
-    rollIndex = target;
-    applyRollTransform(handEl, true);
+    target = Math.max(0, Math.min(Math.max(0, handEl.children.length - rollThreshold()), target));
+    rollFloat = target;
+    applyFanHand(handEl);
   }
   handEl.addEventListener('pointerup', endDrag);
   handEl.addEventListener('pointercancel', endDrag);
