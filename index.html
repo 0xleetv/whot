@@ -2628,7 +2628,7 @@ function render(wiggleDiscard = false, bounceDraw = false) {
   if (state && mode && mode !== 'online') { try { localStorage.setItem(RESUME_KEY, JSON.stringify({ v: 1, mode: mode, state: state })); } catch (e) {} }
   if (multiMode && (!state || state.turn !== multiArmedTurn)) { multiMode = false; multiPick = []; multiArmedTurn = null; }
   if (!state) return;
-  { const _sk = (state.rev == null ? '-' : state.rev) + '/' + (state.turn == null ? '-' : state.turn) + '/' + (isHost ? 1 : 0) + '/' + mode + '/' + (mySeat == null ? '-' : mySeat); if (_sk !== window.__lastSnapK) { window.__lastSnapK = _sk; dbgLog('SNAP rev=' + (state.rev == null ? '-' : state.rev) + ' seq=' + (state.seq == null ? '-' : state.seq) + ' turn=' + (state.turn == null ? '-' : state.turn) + ' host=' + (isHost ? 1 : 0) + ' mode=' + mode + ' seat=' + (mySeat == null ? '-' : mySeat)); } }
+  { const _sk = (state.rev == null ? '-' : state.rev) + '/' + (state.turn == null ? '-' : state.turn) + '/' + (isHost ? 1 : 0) + '/' + mode + '/' + (mySeat == null ? '-' : mySeat); if (_sk !== window.__lastSnapK) { window.__lastSnapK = _sk; dbgLog('SNAP rev=' + (state.rev == null ? '-' : state.rev) + ' seq=' + (state.seq == null ? '-' : state.seq) + ' turn=' + (state.turn == null ? '-' : state.turn) + ' host=' + (isHost ? 1 : 0) + ' mode=' + mode + ' seat=' + (mySeat == null ? '-' : mySeat) + ' lockD=' + Math.max(0, dealUntil - Date.now()) + ' lockB=' + Math.max(0, busyUntil - Date.now()) + ' w=' + (state.winner == null ? '-' : state.winner)); } }
   const dealing = dealUntil > Date.now();
   const viewSeat = mySeat;
   const opps = document.getElementById('opponentsRow');
@@ -2710,7 +2710,9 @@ function render(wiggleDiscard = false, bounceDraw = false) {
   const reveal = justDealt && !dealing;
   if (reveal) {
     justDealt = false;
-    busyUntil = Math.max(busyUntil, Date.now() + 350 + me.hand.length * 70 + 450);
+    const revealMs = 350 + me.hand.length * 70 + 450;
+    busyUntil = Math.max(busyUntil, Date.now() + revealMs);
+    setTimeout(function () { if (state && state.winner === null) { dealUntil = 0; busyUntil = 0; render(); } }, revealMs + 60);
   }
   const targetHand = dealing ? [] : me.hand;
   const targetIds = {};
