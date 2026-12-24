@@ -2982,6 +2982,14 @@ function joinOnlineRoom() {
   loadMQTT(function () {
     const finish = function (cli) {
       mqttCli = cli;
+      mode = 'menu';
+      isHost = false;
+      state = null;
+      dealUntil = 0;
+      justDealt = false;
+      multiMode = false; multiPick = []; multiArmedTurn = null;
+      stopTurnTimer();
+      try { localStorage.removeItem(RESUME_KEY); } catch (e) {}
       const evtTopic = MQTT_PREFIX + code + '/evt';
       const stTopic = MQTT_PREFIX + code + '/state';
       const setup = function () {
@@ -3203,6 +3211,7 @@ function sendToHost(msg) {
 function handleClientMessage(data) {
   if (data.type === 'welcome') {
     joinedSeat = true;
+    mode = 'online';
     if (joinGuardTimer) { clearTimeout(joinGuardTimer); joinGuardTimer = null; }
     mySeat = data.seat;
     lobbyPlayers = data.lobbyPlayers;
@@ -3241,6 +3250,7 @@ function handleClientMessage(data) {
     setToast('The host closed the room.');
     leaveToMenu();
   } else if (data.type === 'state') {
+    mode = 'online';
     const inRev = data.state && typeof data.state.rev === 'number' ? data.state.rev : null;
     const curRev = state && typeof state.rev === 'number' ? state.rev : -1;
     if (inRev !== null && inRev <= curRev) { console.log('WHOTDBG state dropped rev=' + inRev + ' cur=' + curRev); return; }
