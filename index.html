@@ -2641,6 +2641,10 @@ function render(wiggleDiscard = false, bounceDraw = false) {
   const drawBtn = document.getElementById('drawBtn');
   drawBtn.disabled = !myTurnNow;
   drawBtn.textContent = state.drawnPlayableCardId !== null ? 'Pass' : 'Draw';
+  if (myTurnNow) {
+    const pillEl = document.getElementById('statusPill');
+    if (pillEl && !pillEl.classList.contains('pill-flash') && pillEl.textContent !== me.name + ', your turn') pillEl.textContent = me.name + ', your turn';
+  }
 
   const handEl = document.getElementById('handContainer');
   let forcedEl = null;
