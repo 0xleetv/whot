@@ -2206,6 +2206,8 @@ function onMultiClick() {
   }
   if (multiPick.length === 0) {
     multiMode = false;
+    turnDeadline = Date.now() + TURN_SECONDS * 1000;
+    renderTimerFill(TURN_SECONDS * 1000);
     render();
     return;
   }
@@ -2700,7 +2702,7 @@ function applyFanHand(handEl) {
   const kids = Array.prototype.slice.call(handEl.children);
   const n = kids.length;
   if (n === 0) return;
-  const phi = n <= 2 ? 0 : 14;
+  const phi = n <= 2 ? 0 : Math.min(n <= 8 ? 14 : 9, Math.max(4.6, 150 / Math.max(1, n - 1)));
   const pivotDrop = 160;
   const h0 = kids[0].offsetHeight || 124;
   const oy = Math.round(100 * (1 + pivotDrop / h0));
@@ -2872,6 +2874,7 @@ function renderTimerFill(leftMs) {
 }
 function tickTurnTimer() {
   if (actionLocked()) { turnDeadline = Math.max(turnDeadline, Math.max(dealUntil, busyUntil) + 1500); renderTimerFill(turnDeadline - Date.now()); return; }
+  if (multiMode) { renderTimerFill(TURN_SECONDS * 1000); return; }
   const left = turnDeadline - Date.now();
   if (left <= 0) {
     stopTurnTimer();
