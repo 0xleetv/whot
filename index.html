@@ -695,18 +695,6 @@
     transform: translateY(-6px);
   }
 
-  .last-card-btn.armed {
-    background: linear-gradient(135deg, #10b981, #059669);
-    border-color: #6ee7b7;
-    box-shadow: 0 0 18px rgba(16, 185, 129, 0.55);
-  }
-
-  .last-card-btn.urgent {
-    background: linear-gradient(135deg, #f59e0b, #d97706);
-    border-color: #fde68a;
-    animation: wiggle 0.9s infinite;
-  }
-
   .overlay {
     position: fixed;
     inset: 0;
@@ -1106,7 +1094,6 @@
         <div id="mySeatLabel" style="font-size:13px;font-weight:800;">You</div>
         <div class="row">
           <button id="multiBtn" class="btn btn-sm" onclick="onMultiClick()">Multiple</button>
-          <button id="lastCardBtn" class="btn btn-sm last-card-btn" onclick="pressLastCard()">Last card</button>
           <button id="drawBtn" class="btn btn-sm" onclick="onDrawClick()">Draw</button>
         </div>
       </div>
@@ -1347,7 +1334,6 @@ let pendingWhotCardId = null;
 let multiMode = false;
 let multiPick = [];
 let multiArmedTurn = null;
-let lastCardPressedForTurn = false;
 function getAlias() {
   const el = document.getElementById('aliasInput');
   const v = (el && el.value ? el.value : (localStorage.getItem('whot-alias') || '')).trim();
@@ -1695,7 +1681,6 @@ function startSolo() {
   ], pendingDealerSeat);
   pendingDealerSeat = null;
   document.getElementById('modeBadge').textContent = 'Solo vs Bots';
-  lastCardPressedForTurn = false;
   showScreen('gameScreen');
   render();
   const dealDur = playDealAnimation();
@@ -1714,7 +1699,6 @@ function startSolo1() {
   ], pendingDealerSeat);
   pendingDealerSeat = null;
   document.getElementById('modeBadge').textContent = '1 vs 1';
-  lastCardPressedForTurn = false;
   showScreen('gameScreen');
   render();
   const dealDur = playDealAnimation();
@@ -1738,7 +1722,6 @@ function startPassAndPlay() {
   state = createInitialState(configs, pendingDealerSeat);
   pendingDealerSeat = null;
   mySeat = 0;
-  lastCardPressedForTurn = false;
   document.getElementById('modeBadge').textContent = 'Pass & Play';
   showScreen('gameScreen');
   render();
@@ -1886,17 +1869,6 @@ function applyPlayCard(seat, cardId, chosenSuit, saidLast) {
   const top = topDiscard();
   if (!isPlayable(card, top, state.requestedSuit)) return;
   if (state.drawnPlayableCardId !== null && card.id !== state.drawnPlayableCardId) return;
-
-  if (player.hand.length === 1 && !saidLast) {
-    drawCards(seat, 2);
-    sfx('special');
-    state.message = `${player.name} forgot "Last card"! +2 penalty cards.`;
-    state.drawnPlayableCardId = null;
-    state.turn = nextSeat(seat, 1);
-    state.seq++;
-    afterStateChange();
-    return;
-  }
 
   player.hand.splice(idx, 1);
   state.discard.push(card);
@@ -2099,7 +2071,6 @@ function applyDrawCard(seat) {
 }
 
 function afterStateChange(wiggleDiscard = false, bounceDraw = false) {
-  lastCardPressedForTurn = false;
   if (multiMode && state && state.turn !== multiArmedTurn) {
     multiMode = false;
     multiPick = [];
@@ -2134,13 +2105,6 @@ function isMyTurn() {
   if (!state || state.winner !== null) return false;
   const seat = activeHumanSeat();
   return state.turn === seat && !state.players[seat].isBot;
-}
-
-function pressLastCard() {
-  if (!isMyTurn()) return;
-  lastCardPressedForTurn = true;
-  tone(700, 0.08, 0, 'sine', 0.09);
-  render();
 }
 
 function hasMultiPair() {
@@ -2192,7 +2156,7 @@ function onCardClick(cardId) {
     document.getElementById('shapeOverlay').classList.add('active');
     return;
   }
-  dispatchPlay(seat, card.id, null, lastCardPressedForTurn);
+  dispatchPlay(seat, card.id, null, false);
 }
 
 function onMultiClick() {
@@ -2219,7 +2183,7 @@ function onMultiClick() {
 function confirmMulti() {
   if (multiPick.length === 0) return;
   const seat = activeHumanSeat();
-  dispatchMulti(seat, multiPick.slice(), null, lastCardPressedForTurn);
+  dispatchMulti(seat, multiPick.slice(), null, false);
 }
 
 function dispatchMulti(seat, cardIds, chosenSuit, saidLast) {
@@ -2239,7 +2203,7 @@ function chooseWhotShape(suit) {
   const seat = activeHumanSeat();
   const cardId = pendingWhotCardId;
   pendingWhotCardId = null;
-  dispatchPlay(seat, cardId, suit, lastCardPressedForTurn);
+  dispatchPlay(seat, cardId, suit, false);
 }
 
 function cancelWhotPick() {
@@ -2431,11 +2395,6 @@ function render(wiggleDiscard = false, bounceDraw = false) {
   const leaveBtnEl = document.getElementById('leaveRoomBtn');
   if (leaveBtnEl) leaveBtnEl.style.display = mode === 'online' ? '' : 'none';
   const myTurnNow = state.turn === viewSeat && !me.isBot && state.winner === null && !actionLocked();
-  const lastBtn = document.getElementById('lastCardBtn');
-  lastBtn.classList.toggle('armed', lastCardPressedForTurn);
-  lastBtn.classList.toggle('urgent', myTurnNow && me.hand.length === 1 && !lastCardPressedForTurn);
-  lastBtn.disabled = !myTurnNow;
-
   const drawBtn = document.getElementById('drawBtn');
   drawBtn.disabled = !myTurnNow;
   drawBtn.textContent = state.drawnPlayableCardId !== null ? 'Pass' : 'Draw';
