@@ -1058,6 +1058,18 @@
 
   <!-- GAME SCREEN -->
   <section id="gameScreen" class="screen">
+    <div id="onlineWaiting" style="display:none;position:fixed;inset:0;z-index:60;background:linear-gradient(160deg,#0a1224,#101c38);flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;">
+      <div style="font-size:18px;font-weight:700;color:#e2e8f0;margin-bottom:6px;">Waiting for others to join</div>
+      <div style="font-size:12px;color:#93c5fd;margin-bottom:14px;">The room code dies when the timer runs out</div>
+      <div style="border:1px dashed rgba(147,197,253,0.5);border-radius:14px;padding:10px 20px;background:rgba(10,18,36,0.6);">
+        <div style="font-size:11px;color:#93a3b8;text-transform:uppercase;letter-spacing:0.1em;">Room Code</div>
+        <div id="waitingRoomCode" class="room-code">----</div>
+      </div>
+      <button id="copyCodeBtn" class="btn" style="margin-top:12px;padding:10px 22px;" onclick="copyRoomCode()">Copy code</button>
+      <div id="onlineCountdown" style="font-size:15px;font-weight:700;color:#fbbf24;margin-top:12px;">Join window: 1:00</div>
+      <div id="onlinePlayerList2" class="player-list" style="margin-top:10px;max-width:320px;"></div>
+      <button id="cancelWaitBtn" class="btn" style="margin-top:14px;display:none;" onclick="closeOnlineRoom()">Cancel room</button>
+    </div>
     <div class="top-bar">
       <button class="btn btn-ghost btn-sm" onclick="openPause()">Menu</button>
       <button id="sndBtn" class="btn btn-ghost btn-sm" style="padding:6px 10px;" onclick="toggleSound()">🔊</button>
@@ -1624,12 +1636,15 @@ function startRoomTicker() {
     if (left <= 0) {
       stopRoomTicker();
       if (botsFill) { fillRoomBots(); hostStartOnlineGame(); }
-      else { setToast('Room closed: nobody joined in time.'); closeOnlineRoom(true); }
+      else { setToast('Room closed: nobody joined in time.'); closeOnlineRoom(true); const st = document.getElementById('onlineStatus'); if (st) st.textContent = 'Room closed. The join window expired and the code is dead.'; }
       return;
     }
     const m = Math.floor(left / 60000), sec = Math.floor((left % 60000) / 1000);
+    const stamp = m + ':' + String(sec).padStart(2, '0');
     const el = document.getElementById('onlineStatus');
-    if (el) el.textContent = (botsFill ? 'Fills with bots in ' : 'Room closes in ') + m + ':' + String(sec).padStart(2, '0');
+    if (el) el.textContent = (botsFill ? 'Fills with bots in ' : 'Room closes in ') + stamp;
+    const cd = document.getElementById('onlineCountdown');
+    if (cd) cd.textContent = 'Join window: ' + stamp + (botsFill ? ' (bots fill after)' : ' (closes after)');
   }, 500);
 }
 function stopRoomTicker() { if (roomTicker) { clearInterval(roomTicker); roomTicker = null; } }
@@ -1648,11 +1663,32 @@ function fillRoomBots() {
 }
 function closeOnlineRoom(quiet) {
   stopRoomTicker();
+  const w = document.getElementById('onlineWaiting');
+  if (w) w.style.display = 'none';
   try { clientConns.forEach(c => c.conn.send({ type: 'hostClosed' })); } catch (e) {}
   try { if (peer) peer.destroy(); } catch (e) {}
   peer = null; hostConn = null; clientConns = []; isHost = false;
   if (!quiet) setToast('Room closed.');
   leaveToMenu();
+}
+function copyRoomCode() {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(roomCode || '');
+    else {
+      const t = document.createElement('textarea');
+      t.value = roomCode || '';
+      document.body.appendChild(t);
+      t.select();
+      document.execCommand('copy');
+      document.body.removeChild(t);
+    }
+    const btn = document.getElementById('copyCodeBtn');
+    if (btn) {
+      const old = btn.textContent;
+      btn.textContent = 'Copied!';
+      setTimeout(function () { btn.textContent = old; }, 1500);
+    }
+  } catch (e) {}
 }
 function updateCloseRoomBtn() {
   const lobbyBtn = document.getElementById('closeLobbyBtn');
@@ -2599,9 +2635,15 @@ function createOnlineRoom() {
       document.getElementById('startOnlineBtn').style.display = 'block';
       lobbyPlayers = [{ seat: 0, name: myName, isBot: false, peerId: peer.id }];
       renderLobby();
-      roomDeadline = Date.now() + 60000;
+      roomDeadline = Date.now() + 90000;
       startRoomTicker();
       updateCloseRoomBtn();
+      showScreen('gameScreen');
+      const w = document.getElementById('onlineWaiting');
+      document.getElementById('waitingRoomCode').textContent = roomCode;
+      document.getElementById('onlineCountdown').textContent = 'Join window: 1:30';
+      document.getElementById('cancelWaitBtn').style.display = 'block';
+      if (w) w.style.display = 'flex';
     });
     peer.on('connection', conn => {
       conn.on('data', data => handleHostMessage(conn, data));
@@ -2626,8 +2668,18 @@ function joinOnlineRoom() {
     const myName = (document.getElementById('onlineName').value || 'Player').trim();
     peer = new Peer();
     peer.on('open', () => {
+      let joined = false;
+      const joinGuard = setTimeout(function () {
+        if (!joined) {
+          document.getElementById('onlineStatus').textContent = "Couldn't reach the room. Ask the host for a fresh code.";
+          try { peer.destroy(); } catch (e) {}
+          peer = null; hostConn = null; mode = 'menu'; isHost = false;
+        }
+      }, 12000);
       hostConn = peer.connect(`whot0x-${code}`);
       hostConn.on('open', () => {
+        joined = true;
+        clearTimeout(joinGuard);
         hostConn.send({ type: 'join', name: myName });
         document.getElementById('onlineStatus').textContent = 'Connected! Waiting for host to start.';
       });
@@ -2637,7 +2689,10 @@ function joinOnlineRoom() {
       });
     });
     peer.on('error', err => {
-      document.getElementById('onlineStatus').textContent = 'Could not join: ' + err.type;
+      clearTimeout(joinGuard);
+      document.getElementById('onlineStatus').textContent = err.type === 'peer-unavailable'
+        ? 'Room not found. The code may have expired.'
+        : 'Could not join: ' + err.type;
     });
   });
 }
@@ -2684,6 +2739,8 @@ function handlePeerDisconnect(peerId) {
 }
 
 function hostStartOnlineGame() {
+  const w = document.getElementById('onlineWaiting');
+  if (w) w.style.display = 'none';
   const configs = [...lobbyPlayers];
   const takenNames = new Set(configs.map(p => (p.name || '').split(' ')[0].toLowerCase()));
   let bb = 0;
@@ -2751,6 +2808,16 @@ function renderLobby() {
     row.innerHTML = `<span>${p.name}</span><span style="color:#93c5fd;">Seat ${p.seat + 1}</span>`;
     list.appendChild(row);
   });
+  const list2 = document.getElementById('onlinePlayerList2');
+  if (list2) {
+    list2.innerHTML = '';
+    lobbyPlayers.forEach(p => {
+      const row2 = document.createElement('div');
+      row2.className = 'player-chip';
+      row2.innerHTML = `<span>${p.name}</span><span style="color:#93c5fd;">Seat ${p.seat + 1}</span>`;
+      list2.appendChild(row2);
+    });
+  }
 }
 
 updateWinsUI();
