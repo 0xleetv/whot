@@ -2908,12 +2908,13 @@ function onHostAction(m) {
       console.log('WHOTDBG host grace cleared seat=' + m.seat);
     }
     const seqBefore = state ? state.seq : -1;
+    dbgLog('HOSTACT ' + m.action + ' seat=' + m.seat + ' card=' + (m.cardId || '-') + ' turn=' + (state ? state.turn : '-') + ' seq=' + seqBefore + ' locked=' + actionLocked());
     console.log('WHOTDBG host apply ' + m.action + ' seat=' + m.seat + ' card=' + (m.cardId || '-') + ' turn=' + (state ? state.turn : '-') + ' locked=' + actionLocked());
     if (m.action === 'play') applyPlayCard(m.seat, m.cardId, m.chosenSuit, m.saidLast);
     else if (m.action === 'playMulti') applyPlayMultiCard(m.seat, m.cardIds, m.chosenSuit, m.saidLast);
     else if (m.action === 'draw') applyDrawCard(m.seat);
     const seqAfter = state ? state.seq : -1;
-    if (seqAfter === seqBefore) { console.log('WHOTDBG host actionRejected ' + m.action + ' seat=' + m.seat); publishEvt({ type: 'actionRejected', action: m.action }, m.from); }
+    if (seqAfter === seqBefore) { dbgLog('REJECT ' + m.action + ' seat=' + m.seat + ' seq ' + seqBefore + '->' + seqAfter); console.log('WHOTDBG host actionRejected ' + m.action + ' seat=' + m.seat); publishEvt({ type: 'actionRejected', action: m.action }, m.from); }
     return;
   }
   if (m.type === 'rematchRequest') { hostStartOnlineGame(); return; }
@@ -3182,6 +3183,7 @@ function broadcastState() {
   mqttPub(MQTT_PREFIX + roomCode + '/state', { type: 'state', state: state }, true);
 }
 function sendToHost(msg) {
+  dbgLog('SEND ' + msg.type + (msg.action ? ':' + msg.action : '') + ' seat=' + (msg.seat != null ? msg.seat : '-') + ' card=' + (msg.cardId || '-'));
   console.log('WHOTDBG send ' + msg.type + (msg.action ? ':' + msg.action : ''));
   if (mqttCli) { try { mqttCli.publish(MQTT_PREFIX + roomCode + '/act', JSON.stringify(Object.assign({ from: myJoinId }, msg)), { qos: 1 }); } catch (e) { console.log('WHOTDBG send threw ' + String(e)); } }
   else console.log('WHOTDBG send dropped (no client)');
@@ -3231,6 +3233,7 @@ function handleClientMessage(data) {
     const inRev = data.state && typeof data.state.rev === 'number' ? data.state.rev : null;
     const curRev = state && typeof state.rev === 'number' ? state.rev : -1;
     if (inRev !== null && inRev <= curRev) { console.log('WHOTDBG state dropped rev=' + inRev + ' cur=' + curRev); return; }
+    dbgLog('STATE rev=' + inRev + ' seq=' + (data.state ? data.state.seq : '-') + ' turn=' + (data.state ? data.state.turn : '-'));
     console.log('WHOTDBG state rev=' + inRev + ' seq=' + (data.state ? data.state.seq : '-') + ' turn=' + (data.state ? data.state.turn : '-'));
     state = data.state;
     if (hostWatchdogTimer) { clearTimeout(hostWatchdogTimer); hostWatchdogTimer = null; }
@@ -3644,6 +3647,24 @@ updateWinsUI();
     turnTimerId = setInterval(tickTurnTimer, 250);
   } catch (e) {}
 }, 5000);
+const __dbgLog = [];
+function dbgLog(line) {
+  try {
+    const t = new Date();
+    __dbgLog.push(String(t.getSeconds()).padStart(2,'0') + '.' + String(Math.floor(t.getMilliseconds()/100)) + ' ' + line);
+    if (__dbgLog.length > 12) __dbgLog.shift();
+    var el = document.getElementById('dbgStrip');
+    if (el) el.textContent = __dbgLog.join('  |  ');
+  } catch (e) {}
+}
+try {
+  if (new URLSearchParams(window.location.search).has('debug')) {
+    var _ds = document.createElement('div');
+    _ds.id = 'dbgStrip';
+    _ds.style.cssText = 'position:fixed;bottom:0;left:0;right:0;z-index:99;background:rgba(0,0,0,0.85);color:#4ade80;font:10px/14px monospace;padding:3px 6px;white-space:nowrap;overflow:hidden;pointer-events:none;';
+    document.body.appendChild(_ds);
+  }
+} catch (e) {}
 (function bootRestore() {
   try {
     const sv = JSON.parse(localStorage.getItem(RESUME_KEY) || 'null');
