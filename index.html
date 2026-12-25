@@ -2681,7 +2681,7 @@ function cardHTML(card, extraClass = '') {
 }
 
 function render(wiggleDiscard = false, bounceDraw = false) {
-  if (state && mode && mode !== 'online') { try { localStorage.setItem(RESUME_KEY, JSON.stringify({ v: 1, mode: mode, state: state })); } catch (e) {} }
+  if (state && mode && mode !== 'online') { try { localStorage.setItem(RESUME_KEY, JSON.stringify({ v: 1, mode: mode, state: state, td: (turnDeadline > Date.now() ? turnDeadline : 0) })); } catch (e) {} }
   if (multiMode && (!state || state.turn !== multiArmedTurn)) { multiMode = false; multiPick = []; multiArmedTurn = null; }
   if (!state) return;
   { const _sk = (state.rev == null ? '-' : state.rev) + '/' + (state.turn == null ? '-' : state.turn) + '/' + (isHost ? 1 : 0) + '/' + mode + '/' + (mySeat == null ? '-' : mySeat); if (_sk !== window.__lastSnapK) { window.__lastSnapK = _sk; dbgLog('SNAP rev=' + (state.rev == null ? '-' : state.rev) + ' seq=' + (state.seq == null ? '-' : state.seq) + ' turn=' + (state.turn == null ? '-' : state.turn) + ' host=' + (isHost ? 1 : 0) + ' mode=' + mode + ' seat=' + (mySeat == null ? '-' : mySeat) + ' lockD=' + Math.max(0, dealUntil - Date.now()) + ' lockB=' + Math.max(0, busyUntil - Date.now()) + ' w=' + (state.winner == null ? '-' : state.winner)); } }
@@ -3750,7 +3750,14 @@ function dbgLog(line) {
       state = sv.state; mode = sv.mode; justDealt = true; dealUntil = 0; busyUntil = 0;
       document.getElementById('modeBadge').textContent = mode === 'solo' ? 'Solo' : (mode === 'solo1' ? '1 vs 1' : 'Pass & Play');
       showScreen('gameScreen');
-      try { reconcileTurnTimer(); } catch (e) {}
+      try {
+        if (typeof sv.td === 'number' && sv.td > 0) {
+          timerLastTurn = state.turn; timerLastSeq = state.seq;
+          turnDeadline = sv.td;
+          renderTimerFill(Math.max(0, turnDeadline - Date.now()));
+          turnTimerId = setInterval(tickTurnTimer, 250);
+        } else { reconcileTurnTimer(); }
+      } catch (e) { try { reconcileTurnTimer(); } catch (e2) {} }
       try { maybeScheduleBot(); } catch (e) {}
       render();
       return;
