@@ -144,6 +144,10 @@
     display: flex;
   }
 
+  .screen:not(.active) {
+    display: none !important;
+  }
+
   /* Menu */
   #menuScreen {
     align-items: stretch;
@@ -1014,6 +1018,8 @@
 
   #handContainer { padding-top: 16px; }
   .alias-row { display: flex; align-items: center; gap: 8px; max-width: 300px; margin: 0 auto 10px; }
+  .alias-row .input { width: 16ch; flex: 0 1 auto; }
+  #onlineName { width: 16ch; max-width: 100%; }
   .alias-avatar {
     width: 34px; height: 34px; border-radius: 50%; flex-shrink: 0;
     background: linear-gradient(145deg, #3b82f6, #1e3a8a);
@@ -1153,6 +1159,29 @@
   @media (min-width: 900px) and (max-height: 680px) {
     .hand-scroll .hand-card { width: min(13vh, 88px); }
     .hand-scroll { padding: 10px 12px 8px; }
+  }
+
+  /* Wide but short viewport: a phone in Chrome desktop-site mode (~980 x ~430).
+     The desktop grid needs vertical room that viewport doesn't have, so fall
+     back to the mobile column, centered and vh-sized, so everything fits. */
+  @media (min-width: 900px) and (max-height: 559px) {
+    #gameScreen { display: flex; flex-direction: column; padding: 8px 16px 6px; gap: 6px; }
+    #gameScreen > .top-bar { grid-column: auto; grid-row: auto; }
+    #gameScreen > #opponentsRow { grid-column: auto; grid-row: auto; display: flex; flex-direction: row; justify-content: center; align-items: stretch; gap: 10px; }
+    #gameScreen > #opponentsRow .seat { flex: 0 0 auto; width: auto; max-width: 240px; padding: 5px 11px; }
+    #gameScreen > #opponentsRow .seat-name { font-size: 13px; }
+    #gameScreen > #statusPill { grid-column: auto; grid-row: auto; justify-self: auto; white-space: nowrap; max-width: 96%; overflow: hidden; text-overflow: ellipsis; }
+    #gameScreen > .table-center { grid-column: auto; grid-row: auto; width: auto; }
+    #gameScreen > .player-area { grid-column: auto; grid-row: auto; display: flex; flex-direction: column; align-items: stretch; }
+    #gameScreen > .player-area > .action-bar { grid-column: auto; grid-row: auto; justify-self: auto; align-self: auto; flex-direction: row; align-items: center; justify-content: space-between; }
+    #gameScreen > .player-area > #dupChips { grid-column: auto; grid-row: auto; justify-self: auto; align-self: auto; }
+    #gameScreen > .player-area > #handWrap { grid-column: auto; grid-row: auto; }
+    #gameScreen > #factBanner { display: none; }
+    #menuScreen { overflow-y: auto; }
+    #handWrap { max-width: 560px; }
+    .table-center .card.pile-card { width: min(88px, 19.5vh); height: min(128px, 28.3vh); }
+    .hand-scroll .card { width: min(76px, 12vh); height: min(111px, 17.5vh); }
+    .status-pill { font-size: 13px; padding: 6px 14px; margin: 0 auto; }
   }
 </style>
 </head>
